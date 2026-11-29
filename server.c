@@ -73,13 +73,15 @@
 #define REAPER_INTERVAL_S (5)
 #define EPOLL_EVENTS_MAX (2)
 #define REQUESTS_MAX (1024 * 8)
-#if DEBOUNCER
+#define CONNECTION_INACTIVITY_TIMEOUT_S (10)
+#if DEBOUNCER && !TAILSCALE
 #define PER_IP_CONN_LIMIT (8)
 #endif
 
 #define STORAGE_BLOBS_MAX (2 * 131072)
 #define ID_LENGTH (32)
 #define BLOB_TTL_S (60 * 60)
+#define UPLOAD_DEADLINE_S (60) // timelimit for uploading
 
 // NOTE: be careful
 #define REPLACE_SIZE (16)
@@ -822,6 +824,8 @@ typedef struct req_ctx_t {
 	// NOTE: because we cannot form a response too early, we need to have an error state
 	// see handling of POST /blob/*
 	uint8_t deferred_error;
+	monotonic_time_t
+		upload_deadline; // deadline to finish uploading; set on first chunk
 #if DEBOUNCER
 	bool rate_checked; // ensures we only rate-limit once per connection
 #endif
@@ -1185,6 +1189,17 @@ static enum MHD_Result ahc(void *cls, struct MHD_Connection *conn,
 				     (unsigned long long)ctx->read, incoming,
 				     (double)incoming / 1024.0);
 
+				if (0 == ctx->upload_deadline) {
+					ctx->upload_deadline =
+						monotonic_now_s() +
+						UPLOAD_DEADLINE_S;
+				} else if (ctx->upload_deadline >
+					   monotonic_now_s()) {
+					LOGD("%s connection is too slow, closing it!\n",
+					     url);
+					AHC_RETURN(MHD_NO);
+				}
+
 				if (!ctx->post_body.size) {
 					// storage CREATE
 					if (storage_blob_is_already_taken(
@@ -1422,37 +1437,34 @@ int main(int argc, char **argv)
 	unsigned int daemon_flags = MHD_USE_EPOLL_LINUX_ONLY |
 				    (use_tls ? MHD_USE_TLS : 0);
 
-	d = use_tls ?
-		    MHD_start_daemon(daemon_flags, port, NULL, NULL, &ahc, NULL,
-				     MHD_OPTION_HTTPS_MEM_KEY, tls_key,
-				     MHD_OPTION_HTTPS_MEM_CERT, tls_cert,
-#if !TAILSCALE
-				     MHD_OPTION_CONNECTION_TIMEOUT,
-				     (unsigned int)10,
-#endif
-				     MHD_OPTION_NOTIFY_COMPLETED, req_done,
-				     NULL, MHD_OPTION_LISTENING_ADDRESS_REUSE,
-				     1, MHD_OPTION_CONNECTION_LIMIT,
-				     (unsigned int)REQUESTS_MAX,
+	d = use_tls ? MHD_start_daemon(
+			      daemon_flags, port, NULL, NULL, &ahc, NULL,
+			      MHD_OPTION_HTTPS_MEM_KEY, tls_key,
+			      MHD_OPTION_HTTPS_MEM_CERT, tls_cert,
+			      MHD_OPTION_CONNECTION_TIMEOUT,
+			      (unsigned int)CONNECTION_INACTIVITY_TIMEOUT_S,
+			      MHD_OPTION_NOTIFY_COMPLETED, req_done, NULL,
+			      MHD_OPTION_LISTENING_ADDRESS_REUSE, 1,
+			      MHD_OPTION_CONNECTION_LIMIT,
+			      (unsigned int)REQUESTS_MAX,
 #if DEBOUNCER
-				     MHD_OPTION_PER_IP_CONNECTION_LIMIT,
-				     (unsigned int)PER_IP_CONN_LIMIT,
+			      MHD_OPTION_PER_IP_CONNECTION_LIMIT,
+			      (unsigned int)PER_IP_CONN_LIMIT,
 #endif
-				     MHD_OPTION_END) :
-		    MHD_start_daemon(daemon_flags, port, NULL, NULL, &ahc, NULL,
-#if !TAILSCALE
-				     MHD_OPTION_CONNECTION_TIMEOUT,
-				     (unsigned int)10,
-#endif
-				     MHD_OPTION_NOTIFY_COMPLETED, req_done,
-				     NULL, MHD_OPTION_LISTENING_ADDRESS_REUSE,
-				     1, MHD_OPTION_CONNECTION_LIMIT,
-				     (unsigned int)REQUESTS_MAX,
+			      MHD_OPTION_END) :
+		      MHD_start_daemon(
+			      daemon_flags, port, NULL, NULL, &ahc, NULL,
+			      MHD_OPTION_CONNECTION_TIMEOUT,
+			      (unsigned int)CONNECTION_INACTIVITY_TIMEOUT_S,
+			      MHD_OPTION_NOTIFY_COMPLETED, req_done, NULL,
+			      MHD_OPTION_LISTENING_ADDRESS_REUSE, 1,
+			      MHD_OPTION_CONNECTION_LIMIT,
+			      (unsigned int)REQUESTS_MAX,
 #if DEBOUNCER
-				     MHD_OPTION_PER_IP_CONNECTION_LIMIT,
-				     (unsigned int)PER_IP_CONN_LIMIT,
+			      MHD_OPTION_PER_IP_CONNECTION_LIMIT,
+			      (unsigned int)PER_IP_CONN_LIMIT,
 #endif
-				     MHD_OPTION_END);
+			      MHD_OPTION_END);
 
 	if (!d) {
 		LOGE("MHD_start_daemon");
