@@ -176,26 +176,23 @@
 	}
 
 	function bindSensitiveUiScrubbing() {
-		if (typeof window === 'undefined' || typeof document === 'undefined')
+		if (typeof window === 'undefined' || typeof document === 'undefined') {
 			return;
-		if (document.documentElement.dataset.sensitiveUiBound === 'true')
-			return;
-		document.documentElement.dataset.sensitiveUiBound = 'true';
+		}
 
-		const scrubSoon = () => {
-			if (typeof window.requestAnimationFrame === 'function') {
-				window.requestAnimationFrame(
-					() => { scrubSensitiveUi(); });
-			} else {
-				setTimeout(scrubSensitiveUi, 0);
-			}
-		};
+		window.addEventListener('pagehide', () => {
+			scrubSensitiveUi();
+		});
 
-		scrubSoon();
-		window.addEventListener('pagehide', scrubSensitiveUi);
+		// NOTE: because pagehide is not called in Firefox
+		window.addEventListener('beforeunload', () => {
+			scrubSensitiveUi();
+		});
+
 		window.addEventListener('pageshow', (event) => {
-			if (event.persisted)
-				scrubSoon();
+			if (event.persisted) {
+				scrubSensitiveUi();
+			}
 		});
 	}
 
