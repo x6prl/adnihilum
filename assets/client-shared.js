@@ -302,7 +302,7 @@
 		}
 	}
 
-	function getQrImageBlob() {
+	async function getQrImageBlob() {
 		const container = $('qrCode');
 		if (!container)
 			return Promise.reject(new Error('QR code is not available'));
@@ -322,11 +322,10 @@
 
 		const img = container.querySelector('img');
 		if (img && img.src && img.src.startsWith('data:')) {
-			return fetch(img.src).then((response) => {
-				if (!response.ok)
-					throw new Error('Could not prepare QR image');
-				return response.blob();
-			});
+			const response = await fetch(img.src);
+			if (!response.ok)
+				throw new Error('Could not prepare QR image');
+			return await response.blob();
 		}
 
 		const svg = container.querySelector('svg');
