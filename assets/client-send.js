@@ -68,8 +68,6 @@
 			return shared.i18n('generated_invalid');
 		if (/^Image clipboard is not available/i.test(message))
 			return shared.i18n('clipboard_image_unavailable');
-		if (/^Clipboard API unavailable$/i.test(message))
-			return shared.i18n('clipboard_text_unavailable');
 		if (/Failed to fetch|NetworkError|Load failed/i.test(message))
 			return shared.i18n('service_unreachable');
 		if (/POST .* 40[034]\b/i.test(message))
@@ -265,7 +263,7 @@
 				if (typeof navigator === 'undefined' ||
 					!navigator.clipboard ||
 					typeof navigator.clipboard.writeText !== 'function') {
-					throw new Error(shared.i18n('clipboard_text_unavailable'));
+					throw new Error('Clipboard API unavailable');
 				}
 				await navigator.clipboard.writeText(shared.state.link);
 				setPrimaryButtonLabel(shared.i18n('link_copied'), 'success');
@@ -273,7 +271,7 @@
 				console.error(copyErr);
 				setPrimaryButtonLabel(shared.i18n('link_ready'), 'ready');
 				shared.showPopup(shared.i18n('link_created'),
-					friendlySendError(copyErr));
+					shared.i18n('clipboard_text_unavailable'));
 			}
 
 			// NOTE: randomize text field background in order to
