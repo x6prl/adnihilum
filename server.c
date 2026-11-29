@@ -1525,31 +1525,42 @@ int main(int argc, char **argv)
 	}
 
 	struct epoll_event events[EPOLL_EVENTS_MAX];
-	uint64_t epoll_timeout = REAPER_INTERVAL_S * 1000;
-	while (!stop_main_loop) {
+	for (; !stop_main_loop;) {
+		uint64_t mhd_timeout = 0;
+		int epoll_timeout = -1;
+		if (MHD_YES == MHD_get_timeout64(d, &mhd_timeout) &&
+		    (mhd_timeout > INT_MAX)) {
+			epoll_timeout = INT_MAX;
+		}
 		int events_num = epoll_wait(efd, events, EPOLL_EVENTS_MAX,
 					    epoll_timeout);
+
+		if (events_num < 0) {
+			if (errno == EINTR)
+				continue;
+
+			LOGE("epoll_wait failed: %s", strerror(errno));
+			goto cleanup;
+		}
+
+		if (MHD_NO == MHD_run(d)) {
+			LOGE("MHD_run failed");
+			goto cleanup;
+		}
+
 		for (int i = 0; i < events_num; ++i) {
 			if (events[i].data.fd == mhd_epfd) {
-				if (MHD_run(d) == MHD_NO) {
-					LOGE("MHD_run failed");
-					goto cleanup;
-				}
-				MHD_get_timeout64(d, &epoll_timeout);
-			} else {
-				LOGD("reaper\n");
+				// NOTE: already has been run
+				continue;
+			}
+
+			if (events[i].data.fd == reaper_tfd) {
 				uint64_t dummy;
-				(void)!read(events[i].data.fd, &dummy,
-					    sizeof(dummy));
+				(void)!read(reaper_tfd, &dummy, sizeof(dummy));
+
+				LOGD("reaper\n");
 				storage_reaper();
 			}
-		}
-		if (events_num == 0) {
-			if (MHD_run(d) == MHD_NO) {
-				LOGE("MHD_run failed");
-				goto cleanup;
-			}
-			MHD_get_timeout64(d, &epoll_timeout);
 		}
 	}
 
