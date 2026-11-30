@@ -703,6 +703,34 @@ bool id_hex_to_bytes(const char *restrict in, uint8_t *restrict out)
 	return true;
 }
 
+static bool parse_content_length(const char *s, size_t *out)
+{
+	size_t value = 0;
+
+	if (!*s) {
+		return false;
+	}
+
+	for (; *s; ++s) {
+		unsigned char c = (unsigned char)*s;
+
+		if (c < '0' || c > '9') {
+			return false;
+		}
+
+		size_t digit = c - '0';
+
+		if (value > (SIZE_MAX - digit) / 10) {
+			return false;
+		}
+
+		value = value * 10 + digit;
+	}
+
+	*out = value;
+	return true;
+}
+
 // ---------------- HTTP helpers ----------------
 // Helper to centralize queueing logic and Content-Type headers.
 static enum MHD_Result send_response(struct MHD_Connection *c, unsigned code,
@@ -1173,9 +1201,10 @@ static enum MHD_Result ahc(void *cls, struct MHD_Connection *conn,
 						     url);
 						AHC_RETURN(MHD_NO);
 					}
-					unsigned long content_length = strtoul(
-						content_length_str, NULL, 10);
-					if (ULONG_MAX == content_length) {
+					size_t content_length = 0;
+					if (!parse_content_length(
+						    content_length_str,
+						    &content_length)) {
 						LOGD("%s invalid content header!\n",
 						     url);
 						AHC_RETURN(MHD_NO);
