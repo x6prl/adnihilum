@@ -819,8 +819,13 @@ typedef struct req_ctx_t {
 	blk_t blob_send; // blob fetched for GET replies; freed after send
 	blk_size_t expected; // advertised Content-Length for the current POST
 	blk_size_t read; // bytes already written into post_body->data
-	htable_key_t id; // blob identifier associated with this request
-	bool have_id; // guards against mid-stream ID changes
+	/*
+	 * blob identifier associated with this request
+     * for GET means actual htable key, for POST — keyed blob id, which we use to generate actual htable key
+     */
+	htable_key_t id_from_url;
+	htable_key_t generated_id; // htable key, generated from blob keyed id
+	bool is_have_keyed_id; // guards POST request against mid-stream ID changes
 	// NOTE: because we cannot form a response too early, we need to have an error state
 	// see handling of POST /blob/*
 	uint8_t deferred_error;
@@ -1084,14 +1089,15 @@ static enum MHD_Result ahc(void *cls, struct MHD_Connection *conn,
 		}
 	} else if (ID_LENGTH == strnlen(url + 6, 1 + ID_LENGTH)) {
 		// path is '/blob/*'
-		htable_key_t id;
-		if (!id_hex_to_bytes(url + 6, id.bytes) || (!id.h && !id.l)) {
+		htable_key_t id_from_url;
+		if (!id_hex_to_bytes(url + 6, id_from_url.bytes) ||
+		    (!id_from_url.h && !id_from_url.l)) {
 			LOGD("%s Bad or Null id!\n", url);
 			AHC_RETURN(MHD_NO);
 		}
 		if (is_get) {
 			// GET /blob/*
-			blk_t blob = storage_blob_get(id);
+			blk_t blob = storage_blob_get(id_from_url);
 			if (!blob.size) {
 				LOGD("%s Not found!\n", url);
 				AHC_RETURN(send_text(conn, MHD_HTTP_NOT_FOUND,
@@ -1125,11 +1131,23 @@ static enum MHD_Result ahc(void *cls, struct MHD_Connection *conn,
 			 * do differently if backwards-compatibility didn't matter, but it is not
 			 * so bad that I'd break compatibility to fix it).
 			 */
-			if (!ctx->have_id) {
-				ctx->id.h = id.h;
-				ctx->id.l = id.l;
-				ctx->have_id = true;
-			} else if (ctx->id.h != id.h || ctx->id.l != id.l) {
+			if (!ctx->is_have_keyed_id) {
+				ctx->id_from_url.h = id_from_url.h;
+				ctx->id_from_url.l = id_from_url.l;
+				{ // generating actual blob ID
+					ctx->generated_id.h = id_from_url.h;
+					/*
+					 * first 64 bits are the same: client would check those
+					 * but last 64 bits are filled randomly
+					 * to prevent attacs on our hash table;
+					 */
+					arc4random_buf(
+						&ctx->generated_id.l,
+						sizeof(ctx->generated_id.l));
+				}
+				ctx->is_have_keyed_id = true;
+			} else if (ctx->id_from_url.h != id_from_url.h ||
+				   ctx->id_from_url.l != id_from_url.l) {
 				LOGD("%s request was initially for another ID!\n",
 				     url);
 				AHC_RETURN(MHD_NO);
@@ -1203,14 +1221,15 @@ static enum MHD_Result ahc(void *cls, struct MHD_Connection *conn,
 				if (!ctx->post_body.size) {
 					// storage CREATE
 					if (storage_blob_is_already_taken(
-						    ctx->id)) {
+						    ctx->generated_id)) {
 						LOGD("%s trying to put a duplicate!\n",
 						     url);
 						AHC_POST_DEFER_ERROR(
 							DEFERRED_ERROR_CODE_DUP);
 					}
 					ctx->post_body = storage_blob_create(
-						ctx->id, ctx->expected);
+						ctx->generated_id,
+						ctx->expected);
 					if (!ctx->post_body.size) {
 						LOGD("%s cannot get the chunk for the blob!\n",
 						     url);
@@ -1264,7 +1283,7 @@ static enum MHD_Result ahc(void *cls, struct MHD_Connection *conn,
 				// commit
 				monotonic_time_t valid_until =
 					monotonic_now_s() + BLOB_TTL_S;
-				if (!storage_blob_publish(ctx->id,
+				if (!storage_blob_publish(ctx->generated_id,
 							  valid_until)) {
 					AHC_RETURN(send_text(
 						conn,
@@ -1277,9 +1296,12 @@ static enum MHD_Result ahc(void *cls, struct MHD_Connection *conn,
 				// blob is commited, forbid aborting it in req_done
 				ctx->post_body = (blk_t){ 0 };
 				// everything ok
+				// sending back generated blob ID
 				AHC_RETURN(send_response(
-					conn, MHD_HTTP_OK, NULL, 0, NULL,
-					MHD_RESPMEM_PERSISTENT, HP_API_BLOB));
+					conn, MHD_HTTP_OK, &ctx->generated_id,
+					sizeof(ctx->generated_id),
+					"application/octet-stream",
+					MHD_RESPMEM_MUST_COPY, HP_API_BLOB));
 			}
 		}
 	}
@@ -1310,12 +1332,13 @@ static void req_done(void *cls, struct MHD_Connection *c, void **con_cls,
 
 		// NOTE: in ahc(), ctx->post_body should be cleared on succesfull post request handling
 		if (ctx->post_body.size) {
-			storage_blob_abort(ctx->id);
+			storage_blob_abort(ctx->id_from_url);
 		}
 		if (ctx->blob_send.size) {
 			storage_blob_free(ctx->blob_send);
 		}
-		secure_zero(ctx->id.bytes, sizeof(ctx->id.bytes));
+		secure_zero(ctx->id_from_url.bytes,
+			    sizeof(ctx->id_from_url.bytes));
 #if STATISTICS
 		if (statistics.req_ctx_alive_current > 0) {
 			statistics.req_ctx_alive_current -= 1;

@@ -22,13 +22,14 @@
 	const $ = (id) => document.getElementById(id);
 	const encoder = new TextEncoder();
 	const decoder = new TextDecoder('utf-8', { fatal: false });
-	const HKDF_INFO_ID = encoder.encode('blob-id');
+	const HKDF_INFO_ID = encoder.encode('keyed-id');
 	const ID_REGEX = /^[A-Za-z0-9_-]{16,}$/;
 
 	const KEY_SIZE = 32;
 	const NONCE_SIZE = 12;
 	const SALT_SIZE = 16;
 	const ID_SIZE = 16;
+	const KEYED_ID_SIZE = ID_SIZE; // keyed blob id size
 	const BLOB_TYPE_SIZE = 2;
 	const BLOB_TYPE_TEXT = new Uint8Array([0x13, 0x37]);
 	const BLOB_TYPE_PASSWORD = new Uint8Array([0x73, 0x37]);
@@ -127,15 +128,10 @@
 	}
 
 	function clearPendingSecret() {
-		const pending = state.pendingSecret;
-		if (!pending)
-			return;
-		if (pending.ciphertext)
-			pending.ciphertext.fill(0);
-		if (pending.nonce)
-			pending.nonce.fill(0);
-		if (pending.salt)
-			pending.salt.fill(0);
+		if (state.pendingSecret) {
+			state.pendingSecret.ciphertext?.fill(0);
+			state.pendingSecret.salt?.fill(0);
+		}
 		state.pendingSecret = null;
 	}
 
@@ -244,11 +240,10 @@
 		return out;
 	}
 
-	function equal16B(a, b) {
-		const wa = new Uint32Array(a.buffer, a.byteOffset, 4);
-		const wb = new Uint32Array(b.buffer, b.byteOffset, 4);
-		return !((wa[0] ^ wb[0]) | (wa[1] ^ wb[1]) | (wa[2] ^ wb[2]) |
-			(wa[3] ^ wb[3]));
+	function isEqualFirst8B(a, b) {
+		const wa = new Uint32Array(a.buffer, a.byteOffset, 2);
+		const wb = new Uint32Array(b.buffer, b.byteOffset, 2);
+		return !((wa[0] ^ wb[0]) | (wa[1] ^ wb[1]));
 	}
 
 	function updateQr() {
@@ -398,8 +393,6 @@
 		} finally {
 			if (keyBytes)
 				keyBytes.fill(0);
-			if (idBytes)
-				idBytes.fill(0);
 		}
 
 		updateQr();
@@ -465,7 +458,7 @@
 		}
 	}
 
-	async function deriveIdFromKeyAndSalt(keyBytes, saltBytes) {
+	async function deriveKeyedIdFromKeyAndSalt(keyBytes, saltBytes) {
 		const hkdfKey = await crypto.subtle.importKey('raw', keyBytes, 'HKDF',
 			false, ['deriveBits']);
 		const bytes = await crypto.subtle.deriveBits({
@@ -474,28 +467,27 @@
 			salt: saltBytes,
 			info: HKDF_INFO_ID
 		},
-			hkdfKey, ID_SIZE * 8);
+			hkdfKey, KEYED_ID_SIZE * 8);
 		return new Uint8Array(bytes);
 	}
 
 	async function derivePasswordKey(password, saltBytes, usages) {
 		const passwordBytes = encoder.encode(password);
-		let keyMaterial;
 		try {
-			keyMaterial = await crypto.subtle.importKey(
+			const keyMaterial = await crypto.subtle.importKey(
 				'raw', passwordBytes, 'PBKDF2', false, ['deriveKey']);
+			return crypto.subtle.deriveKey(
+				{
+					name: 'PBKDF2',
+					salt: saltBytes,
+					iterations: PBKDF2_ITERATIONS,
+					hash: PBKDF2_HASH,
+				},
+				keyMaterial, { name: 'AES-GCM', length: KEY_SIZE * 8 }, false,
+				usages);
 		} finally {
 			passwordBytes.fill(0);
 		}
-		return crypto.subtle.deriveKey(
-			{
-				name: 'PBKDF2',
-				salt: saltBytes,
-				iterations: PBKDF2_ITERATIONS,
-				hash: PBKDF2_HASH,
-			},
-			keyMaterial, { name: 'AES-GCM', length: KEY_SIZE * 8 }, false,
-			usages);
 	}
 
 	function parseLocationHash(input) {
@@ -666,13 +658,13 @@
 		lockTextarea,
 		cloneBytes,
 		bytesToHex,
-		equal16B,
+		isEqualFirst8B,
 		updateQr,
 		setLink,
 		getOrigin,
 		base64UrlEncode,
 		base64UrlDecode,
-		deriveIdFromKeyAndSalt,
+		deriveKeyedIdFromKeyAndSalt,
 		derivePasswordKey,
 		parseLocationHash,
 		copyLink,

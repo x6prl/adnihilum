@@ -72,7 +72,7 @@
 		let buf = null;
 		let plaintextBytes = null;
 		let idBytes = null;
-		let derivedIdBytes = null;
+		let keyedIdBytes = null;
 
 		try {
 			const origin = shared.getOrigin();
@@ -103,14 +103,13 @@
 				shared.NONCE_SIZE + shared.SALT_SIZE);
 			const ciphertext = buf.subarray(shared.NONCE_SIZE + shared.SALT_SIZE);
 
-			derivedIdBytes = await shared.deriveIdFromKeyAndSalt(keyBytes, salt);
-			if (!shared.equal16B(derivedIdBytes, idBytes)) {
-				const derivedIdBase64Url = shared.base64UrlEncode(derivedIdBytes);
+			keyedIdBytes = await shared.deriveKeyedIdFromKeyAndSalt(keyBytes, salt);
+			// NOTE: checking only first 8 bytes; last 8 bytes are server-generated
+			if (!shared.isEqualFirst8B(keyedIdBytes, idBytes)) {
+				const keyedIdBase64Url = shared.base64UrlEncode(keyedIdBytes);
 				const err = new Error(
-					`ID mismatch: derived ID' (${derivedIdBase64Url}) !== provided ID (${info.id}).`);
+					`ID mismatch: derived ID' (${keyedIdBase64Url}), but provided blob ID is (${info.id}). Their first halfs should be equal.`);
 				err.name = 'IdMismatchError';
-				err.derivedId = derivedIdBase64Url;
-				err.providedId = info.id;
 				throw err;
 			}
 
@@ -120,7 +119,8 @@
 				{ name: 'AES-GCM', length: shared.KEY_SIZE * 8 },
 				false,
 				['decrypt']);
-			const aad = shared.encoder.encode('id=' + info.id);
+			// AAD is keyed ID, not blob id
+			const aad = shared.encoder.encode('keyedId=' + shared.base64UrlEncode(keyedIdBytes));
 			plaintextBytes = new Uint8Array(await crypto.subtle.decrypt(
 				{ name: 'AES-GCM', iv: nonce, additionalData: aad },
 				aesKey,
@@ -148,7 +148,7 @@
 				}
 
 				shared.state.pendingSecret = {
-					id: info.id,
+					aad: aad,
 					nonce: nonceCopy,
 					salt: saltCopy,
 					ciphertext: ciphertextCopy,
@@ -179,12 +179,6 @@
 				plaintextBytes.fill(0);
 			if (keyBytes)
 				keyBytes.fill(0);
-			if (idBytes)
-				idBytes.fill(0);
-			if (derivedIdBytes)
-				derivedIdBytes.fill(0);
-			if (buf)
-				buf.fill(0);
 			shared.lockTextarea(false);
 		}
 	}
@@ -215,12 +209,11 @@
 				passwordValue,
 				pending.salt,
 				['decrypt']);
-			const aad = shared.encoder.encode('id=' + pending.id);
 			plaintextBytes = new Uint8Array(await crypto.subtle.decrypt(
 				{
 					name: 'AES-GCM',
 					iv: pending.nonce,
-					additionalData: aad
+					additionalData: pending.aad,
 				},
 				passwordKey,
 				pending.ciphertext));

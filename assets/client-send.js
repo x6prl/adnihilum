@@ -171,6 +171,7 @@
 		let taggedPayload = null;
 		let ciphertext = null;
 		let blob = null;
+		let passwordValue = null;
 
 		try {
 			const origin = shared.getOrigin();
@@ -187,20 +188,28 @@
 				return;
 			}
 
-			const passwordValue = passwordInput.value;
-			const hasPassword = typeof passwordValue === 'string' &&
-				passwordValue.length > 0;
+			passwordValue = passwordInput.value;
+			const hasPassword = passwordValue.length > 0;
 			payload = shared.encoder.encode(textField.value);
 			keyBytes = crypto.getRandomValues(new Uint8Array(shared.KEY_SIZE));
 			nonce = crypto.getRandomValues(new Uint8Array(shared.NONCE_SIZE));
 			salt = crypto.getRandomValues(new Uint8Array(shared.SALT_SIZE));
-			idBytes = await shared.deriveIdFromKeyAndSalt(keyBytes, salt);
-			const idBase64Url = shared.base64UrlEncode(idBytes);
-			const aad = shared.encoder.encode('id=' + idBase64Url);
+
+			// NOTE: this will generate keyed blob ID, not the final ID to be used for link generation
+			idBytes = await shared.deriveKeyedIdFromKeyAndSalt(keyBytes, salt);
+
+			const keyedIdBase64Url = shared.base64UrlEncode(idBytes);
+			const aad = shared.encoder.encode('keyedId=' + keyedIdBase64Url);
 
 			if (hasPassword) {
-				const passwordKey = await shared.derivePasswordKey(
-					passwordValue, salt, ['encrypt']);
+				let passwordKey;
+				try {
+					passwordKey = await shared.derivePasswordKey(
+						passwordValue, salt, ['encrypt']);
+				} finally {
+					passwordInput.value = '';
+					passwordValue = null;
+				}
 				const wrappedBuffer = await crypto.subtle.encrypt(
 					{ name: 'AES-GCM', iv: nonce, additionalData: aad },
 					passwordKey,
@@ -255,7 +264,9 @@
 				throw new Error(`POST ${url} ${res.status}: ${responseText || res.statusText}`);
 			}
 
-			passwordInput.value = '';
+			// NOTE: now we can get actual blob ID from server response, which come in binary format
+			idBytes = new Uint8Array(await res.arrayBuffer());
+			passwordInput.value = ''; // clearing password field
 			shared.setLink(origin, shared.base64UrlEncode(idBytes),
 				shared.base64UrlEncode(keyBytes));
 
@@ -284,22 +295,15 @@
 			resetPrimaryButton();
 			showSendError(err);
 		} finally {
-			if (payload)
-				payload.fill(0);
-			if (taggedPayload)
-				taggedPayload.fill(0);
-			if (ciphertext)
-				ciphertext.fill(0);
-			if (blob)
-				blob.fill(0);
-			if (keyBytes)
-				keyBytes.fill(0);
-			if (nonce)
-				nonce.fill(0);
-			if (salt)
-				salt.fill(0);
-			if (idBytes)
-				idBytes.fill(0);
+			payload?.fill(0);
+			taggedPayload?.fill(0);
+			ciphertext?.fill(0);
+			blob?.fill(0);
+			keyBytes?.fill(0);
+			nonce?.fill(0);
+			salt?.fill(0);
+			passwordValue = null; // is a string
+
 			suppressGeneratedStateReset = true;
 			shared.lockTextarea(false);
 			suppressGeneratedStateReset = false;

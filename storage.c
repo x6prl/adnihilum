@@ -34,6 +34,10 @@
 #define VALID_UNTIL_NOT_PUBLISHED (VALID_UNTIL_EMPTY - 1)
 
 static void htable_swap(htable_index_t a, htable_index_t b);
+/*
+ * data.h is provided by client
+ * data.l is generated randomly
+ */
 static uint64_t htable_hash(htable_key_t data);
 
 // key-specific
@@ -68,6 +72,8 @@ htable_index_t htable_erase_slot(const htable_index_t i);
 #define STORAGE_ZONE_END(var)
 #define STORAGE_RETURN(var, value) return (value)
 #endif
+
+static uint64_t htable_hash_seed;
 
 static htable_key_t *blob_ids;
 static monotonic_time_t *blob_valid_until;
@@ -137,11 +143,10 @@ static uint64_t htable_hash_rotl64(uint64_t x, unsigned r)
 
 static uint64_t htable_hash(htable_key_t data)
 {
-	const uint64_t k0 = 0x9e3779b97f4a7c15ULL;
-	const uint64_t k1 = 0xbf58476d1ce4e5b9ULL;
-
-	uint64_t a = data.h ^ k0;
-	uint64_t b = data.l ^ k1;
+	// NOTE: data.h is provided by client and we do not want rely solely on SplitMix64
+	uint64_t a = data.h ^ htable_hash_seed;
+	// NOTE: data.l is a random number that we generate
+	uint64_t b = data.l;
 
 	uint64_t mixed = (a + htable_hash_rotl64(b, 23)) ^
 			 (b + htable_hash_rotl64(a, 41));
@@ -180,6 +185,7 @@ htable_index_t htable_erase_slot(const htable_index_t i)
 void storage_init(htable_index_t _htable_size)
 {
 	STORAGE_ZONE(init_zone, "storage_init");
+	arc4random_buf(&htable_hash_seed, sizeof(htable_hash_seed));
 	// as we have _htable_size a pow of 2, it is always multiple of 16
 	const size_t ids_byte_size = sizeof(htable_key_t) * _htable_size;
 	const size_t ids_invalid_byte_size =
