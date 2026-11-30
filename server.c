@@ -1332,7 +1332,7 @@ static void req_done(void *cls, struct MHD_Connection *c, void **con_cls,
 
 		// NOTE: in ahc(), ctx->post_body should be cleared on succesfull post request handling
 		if (ctx->post_body.size) {
-			storage_blob_abort(ctx->id_from_url);
+			storage_blob_abort(ctx->generated_id);
 		}
 		if (ctx->blob_send.size) {
 			storage_blob_free(ctx->blob_send);
