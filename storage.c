@@ -135,67 +135,24 @@ static uint64_t htable_hash_rotl64(uint64_t x, unsigned r)
 	return (x << r) | (x >> (64 - r));
 }
 
-static uint64_t htable_hash_key[2];
-
-static void htable_hash_seed(void)
-{
-	arc4random_buf(htable_hash_key, sizeof(htable_hash_key));
-}
-
-#define HTABLE_SIPROUND()                        \
-	do {                                     \
-		v0 += v1;                        \
-		v1 = htable_hash_rotl64(v1, 13); \
-		v1 ^= v0;                        \
-		v0 = htable_hash_rotl64(v0, 32); \
-		v2 += v3;                        \
-		v3 = htable_hash_rotl64(v3, 16); \
-		v3 ^= v2;                        \
-		v0 += v3;                        \
-		v3 = htable_hash_rotl64(v3, 21); \
-		v3 ^= v0;                        \
-		v2 += v1;                        \
-		v1 = htable_hash_rotl64(v1, 17); \
-		v1 ^= v2;                        \
-		v2 = htable_hash_rotl64(v2, 32); \
-	} while (0)
-
-// NOTE: Linux siphash_2u64
 static uint64_t htable_hash(htable_key_t data)
 {
-	// PREAMBLE
-	const uint64_t b = UINT64_C(16) << 56;
-	uint64_t v0 = 0x736f6d6570736575ULL ^ htable_hash_key[0];
-	uint64_t v1 = 0x646f72616e646f6dULL ^ htable_hash_key[1];
-	uint64_t v2 = 0x6c7967656e657261ULL ^ htable_hash_key[0];
-	uint64_t v3 = 0x7465646279746573ULL ^ htable_hash_key[1];
+	const uint64_t k0 = 0x9e3779b97f4a7c15ULL;
+	const uint64_t k1 = 0xbf58476d1ce4e5b9ULL;
 
-	v3 ^= data.h;
-	HTABLE_SIPROUND();
-	HTABLE_SIPROUND();
-	v0 ^= data.h;
+	uint64_t a = data.h ^ k0;
+	uint64_t b = data.l ^ k1;
 
-	v3 ^= data.l;
-	HTABLE_SIPROUND();
-	HTABLE_SIPROUND();
-	v0 ^= data.l;
+	uint64_t mixed = (a + htable_hash_rotl64(b, 23)) ^
+			 (b + htable_hash_rotl64(a, 41));
 
-	// POSTAMBLE
-	v3 ^= b;
-	HTABLE_SIPROUND();
-	HTABLE_SIPROUND();
-	v0 ^= b;
+	uint64_t z = mixed;
+	z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9ULL;
+	z = (z ^ (z >> 27)) * 0x94d049bb133111ebULL;
+	z = z ^ (z >> 31);
 
-	v2 ^= 0xff;
-	HTABLE_SIPROUND();
-	HTABLE_SIPROUND();
-	HTABLE_SIPROUND();
-	HTABLE_SIPROUND();
-
-	return v0 ^ v1 ^ v2 ^ v3;
+	return z;
 }
-
-#undef HTABLE_SIPROUND
 
 bool htable_get_blob_index(htable_key_t id, size_t *index)
 {
@@ -256,7 +213,6 @@ void storage_init(htable_index_t _htable_size)
 #endif
 
 	htable_free = htable_size = _htable_size;
-	htable_hash_seed();
 
 	blob_ids_invalid = (htable_key_t *)mallocated_data.data;
 	blob_ids = (void *)blob_ids_invalid + ids_invalid_byte_size;
