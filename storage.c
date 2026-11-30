@@ -279,7 +279,7 @@ void storage_zero()
 		    (double)used_size_real / 1024.0 / 1024.0,
 		    (double)used_size / used_size_real * 100.0);
 		LOG("average data size %.2f KiB",
-		    (double)used_size / (try_allocs - allocs_failed));
+		    (double)used_size / (double)(try_allocs - allocs_failed) /1024.0);
 
 		total_allocs += try_allocs;
 		total_allocs_failed += allocs_failed;
