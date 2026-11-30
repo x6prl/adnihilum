@@ -1547,7 +1547,6 @@ int main(int argc, char **argv)
 	LOG("%s adnihilum server on :%u (max=%d, %.1f KiB/blob)",
 	    use_tls ? "HTTPS" : "HTTP", port, STORAGE_BLOBS_MAX,
 	    ((float)BLOB_SIZE_MAX / 1024.0f));
-	LOG("Endpoints: POST /blob/<id>, GET /blob/<id>, GET /status");
 
 	signal(SIGINT, on_sigint);
 	signal(SIGTERM, on_sigint);
