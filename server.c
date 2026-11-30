@@ -122,6 +122,10 @@ float app_uptime_hours()
 }
 
 #if TAILSCALE
+/*
+ * NOTE: for nginx use:
+ * proxy_set_header X-Forwarded-For $remote_addr;
+ */
 static bool tailscale_forwarded_addr(struct MHD_Connection *conn,
 				     struct sockaddr_storage *out)
 {
@@ -1428,6 +1432,14 @@ int main(int argc, char **argv)
 	int efd = -1;
 	int reaper_tfd = -1;
 
+#if TAILSCALE
+	struct sockaddr_in listen_addr = {
+		.sin_family = AF_INET,
+		.sin_port = htons((uint16_t)port),
+		.sin_addr.s_addr = htonl(INADDR_LOOPBACK),
+	};
+#endif // TAILSCALE
+
 	// TLS
 	if (use_tls) {
 		if (!MHD_is_feature_supported(MHD_FEATURE_TLS)) {
@@ -1516,6 +1528,10 @@ int main(int argc, char **argv)
 			      MHD_OPTION_PER_IP_CONNECTION_LIMIT,
 			      (unsigned int)PER_IP_CONN_LIMIT,
 #endif
+#if TAILSCALE
+			      MHD_OPTION_SOCK_ADDR,
+			      (struct sockaddr *)&listen_addr,
+#endif // TAILSCALE
 			      MHD_OPTION_END);
 
 	if (!d) {
