@@ -1551,9 +1551,9 @@ int main(int argc, char **argv)
 	for (; !stop_main_loop;) {
 		uint64_t mhd_timeout = 0;
 		int epoll_timeout = -1;
-		if (MHD_YES == MHD_get_timeout64(d, &mhd_timeout) &&
-		    (mhd_timeout > INT_MAX)) {
-			epoll_timeout = INT_MAX;
+		if (MHD_YES == MHD_get_timeout64(d, &mhd_timeout)) {
+			epoll_timeout = (mhd_timeout > INT_MAX) ? INT_MAX :
+								  mhd_timeout;
 		}
 		int events_num = epoll_wait(efd, events, EPOLL_EVENTS_MAX,
 					    epoll_timeout);
