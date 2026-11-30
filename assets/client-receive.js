@@ -71,7 +71,6 @@
 		let keyBytes = null;
 		let buf = null;
 		let plaintextBytes = null;
-		let idBytes = null;
 		let keyedIdBytes = null;
 
 		try {
@@ -79,12 +78,12 @@
 			keyBytes = shared.base64UrlDecode(info.bK);
 			if (keyBytes.length !== shared.KEY_SIZE)
 				throw new Error('Key length mismatch');
-			idBytes = shared.base64UrlDecode(info.id);
-			if (!idBytes || idBytes.length !== shared.ID_SIZE)
+			const blobIdBytes = shared.base64UrlDecode(info.id);
+			if (!blobIdBytes || blobIdBytes.length !== shared.ID_SIZE)
 				throw new Error('ID length mismatch');
 
 			const url = shared.normalizeOrigin(origin) + '/blob/' +
-				shared.bytesToHex(idBytes);
+				shared.bytesToHex(blobIdBytes);
 			const res = await fetch(url);
 			if (!res.ok) {
 				const responseText = await shared.safeText(res);
@@ -105,10 +104,10 @@
 
 			keyedIdBytes = await shared.deriveKeyedIdFromKeyAndSalt(keyBytes, salt);
 			// NOTE: checking only first 8 bytes; last 8 bytes are server-generated
-			if (!shared.isEqualFirst8B(keyedIdBytes, idBytes)) {
+			if (!shared.isEqualFirst8B(keyedIdBytes, blobIdBytes)) {
 				const keyedIdBase64Url = shared.base64UrlEncode(keyedIdBytes);
 				const err = new Error(
-					`ID mismatch: derived ID' (${keyedIdBase64Url}), but provided blob ID is (${info.id}). Their first halfs should be equal.`);
+					`ID mismatch: keyed ID' (${keyedIdBase64Url}), but provided blob ID is (${info.id}). Their first halfs should be equal.`);
 				err.name = 'IdMismatchError';
 				throw err;
 			}

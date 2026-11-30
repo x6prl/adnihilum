@@ -166,7 +166,6 @@
 		let keyBytes = null;
 		let nonce = null;
 		let salt = null;
-		let idBytes = null;
 		let payload = null;
 		let taggedPayload = null;
 		let ciphertext = null;
@@ -195,10 +194,9 @@
 			nonce = crypto.getRandomValues(new Uint8Array(shared.NONCE_SIZE));
 			salt = crypto.getRandomValues(new Uint8Array(shared.SALT_SIZE));
 
-			// NOTE: this will generate keyed blob ID, not the final ID to be used for link generation
-			idBytes = await shared.deriveKeyedIdFromKeyAndSalt(keyBytes, salt);
+			const keyedIdBytes = await shared.deriveKeyedIdFromKeyAndSalt(keyBytes, salt);
 
-			const keyedIdBase64Url = shared.base64UrlEncode(idBytes);
+			const keyedIdBase64Url = shared.base64UrlEncode(keyedIdBytes);
 			const aad = shared.encoder.encode('keyedId=' + keyedIdBase64Url);
 
 			if (hasPassword) {
@@ -254,7 +252,7 @@
 			}
 
 			const url = shared.normalizeOrigin(origin) + '/blob/' +
-				shared.bytesToHex(idBytes);
+				shared.bytesToHex(keyedIdBytes);
 			const res = await fetch(url, {
 				method: 'POST',
 				body: blob,
@@ -265,9 +263,21 @@
 			}
 
 			// NOTE: now we can get actual blob ID from server response, which come in binary format
-			idBytes = new Uint8Array(await res.arrayBuffer());
+			const blobIdBytes = new Uint8Array(await res.arrayBuffer());
+
+			if (blobIdBytes.length !== shared.ID_SIZE)
+				throw new Error('ID length mismatch');
+
+			// first 64 bits should be equal
+			if (!shared.isEqualFirst8B(keyedIdBytes, blobIdBytes)) {
+				const err = new Error(
+					`ID mismatch: keyed ID' (${keyedIdBase64Url}), but provided blob ID is (${shared.base64UrlEncode(blobIdBytes)}). Their first halfs should be equal.`);
+				err.name = 'IdMismatchError';
+				throw err;
+			}
+
 			passwordInput.value = ''; // clearing password field
-			shared.setLink(origin, shared.base64UrlEncode(idBytes),
+			shared.setLink(origin, shared.base64UrlEncode(blobIdBytes),
 				shared.base64UrlEncode(keyBytes));
 
 			try {
