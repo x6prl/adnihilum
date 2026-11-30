@@ -25,10 +25,11 @@ Use it when you want:
 ## Features
 
 - Client-side AES-GCM encryption with a fresh 256-bit key, nonce, and salt for every secret (WebCrypto-based).
-- HKDF-derived blob IDs bound into the AEAD AAD so stored payloads cannot be swapped between identifiers.
+- HKDF-derived Keyed IDs bound into the AEAD AAD so stored payloads cannot be swapped between identifiers.
 - RAM-only blob store with a fixed 1 hour TTL and ~262k entry capacity; blobs vanish immediately after their first successful GET.
 - Optional password wrapping that adds a second AES-GCM layer without revealing password usage to the server.
-- Server or URL-observer cannot guess whether a password was used or not. 
+- Server or URL-observer cannot guess whether a password was used or not.
+- Client page can be used without downloading it from server, as a standalone `client.html` file.
 - Optional Tailscale-aware forwarding when compiled with `-DTAILSCALE=ON`.
 - QR code generation and share links in the form `https://host/#<id>/<key>` for easy transfer between devices.
 
@@ -182,21 +183,22 @@ tail -f adnihilum.log
 ## Protocol Overview
 
 1. Generate three random values: key **K**, initialization vector **N**, and salt **S**. K is 256-bit, N is 96-bit, S is 128-bit.
-2. Derive **ID** from **K** and **S** (HKDF based on SHA-256).
-3. Build the additional authenticated data string **aad** — it’s just a string of the form `id=ID`.
+2. Derive **KEYED_ID** from **K** and **S** (HKDF based on SHA-256, info="keyed-id"). **KEYED_ID** is 128 bit. It is not a public storage identifier.
+3. Build the additional authenticated data string **aad** — it’s just a string of the form `keyedId=KEYED_ID`.
 4. If the user has set a password:
    • Derive **Pk** from the password and **S** (PBKDF2, SHA-256, 800000 iterations). A single salt is used for everything.
    • Encrypt the data with AES-GCM using key **Pk**, IV/nonce **N**, and supplying **aad**.
-5. Append a two-byte tag to the already encrypted data (if there was a password) or to the original data (if there was no password). The first byte is meaningful — it indicates whether the data are password-encrypted (**0x73**) or not (**0x13**). The second byte is the constant **0x37**.
+5. Prepend a two-byte tag to the already encrypted data (if there was a password) or to the original data (if there was no password). The first byte is meaningful — it indicates whether the data are password-encrypted (**0x73**) or not (**0x13**). The second byte is the constant **0x37**.
 6. Encrypt the result with AES-GCM again, using the same iv = **N** and the same **aad**. This produces the final ciphertext **ct**.
-7. Concatenate bytes to form the string **blob = N .. S .. ct**.
-8. Send **blob** to the server together with **ID**. The server returns **blob** by that **ID** and cannot substitute it: the client will verify **ID** first using **N** and **K** even before decryption, and then via **aad**.
-9. The client keeps **K**; **K** is never sent to the server. **Pk** as well; anything password-related is wiped.
-10. The client forms a link `origin/#ID/K`. Here **ID** and **K** are base64url strings.
+7. Concatenate bytes to form the **blob = N .. S .. ct**.
+8. Send **blob** to the server together with **KEYED_ID**, server answers with a binary 128 bit **BLOB_ID**, which has the same first 64 bits of **KEYED_ID**.
+9. The client keeps **K**; **K** is never sent to the server. **Pk** as well; and we try to wipe anything password-related.
+10. The client forms a link `origin/receive#BLOB_ID/K`. Here **BLOB_ID** and **K** are base64url strings.
 11. When the recipient opens the link:
     • The browser strips everything starting with `#` — this is called `location.hash`.
-    • The client app is loaded from the server (which, in my view, is the main hole: we’re essentially back to “TLS is leaky”; however, nothing prevents keeping the client offline; ideally there should be a standalone client).
-    • The client-side JS checks `location.hash`, and if it contains **ID** and **K**, it fetches the data from the server.
+    • The client app is loaded from the server (which, in my view, is the main hole; however, you can keep the client offline; ideally there should be a standalone client, not an HTML page).
+    • The client-side JS checks `location.hash`, and if it contains **BLOB_ID** and **K**, it fetches the data from the server.
+    • The server returns **blob** by **BLOB_ID**. Server cannot substitute it: the client will verify first 64 bits of **BLOB_ID** with **KEYED_ID** first using **S** and **K** even before decryption, and then whole **KEYED_ID** via **aad**.
     • It verifies, decrypts, and, if needed, asks for a password and decrypts again.
 
 ## License
