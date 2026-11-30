@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 from pathlib import Path
 import re
+import sys
 
 repo_root = Path(__file__).resolve().parent.parent
 in_file = repo_root / "translations.tr"
@@ -13,6 +14,36 @@ entries = {}
 
 def escape_c_string(value):
     return value.replace("\\", "\\\\").replace('"', '\\"')
+
+
+def fail(line_number, message):
+    print(f"line {line_number} ERROR: {message}")
+    import sys
+
+    sys.exit(1)
+
+
+def html_escape_translation(value, line_number):
+    for ch in value:
+        if ch == '"':
+            fail(
+                line_number,
+                "a translation must not contain a double quote "
+                '("), use typographic quotes such as “ ” or « »',
+            )
+        if ch == "\\":
+            fail(line_number, "a translation must not contain a backslash")
+        if ord(ch) < 0x20 or ord(ch) == 0x7F:
+            fail(
+                line_number,
+                f"a translation must not contain control character U+{ord(ch):04X}",
+            )
+    return (
+        value.replace("&", "&amp;")
+        .replace("<", "&lt;")
+        .replace(">", "&gt;")
+        .replace("'", "&#39;")
+    )
 
 
 def c_string(value):
@@ -29,32 +60,36 @@ def wl(out, line=""):
     out.write("\n")
 
 
-entry_key = str()
-entry = str()
+entry_key = ""
+entry = ""
 
-lc = -1
+lc = 0
 for raw_line in in_file.open(encoding="utf-8"):
     line = raw_line.rstrip("\n")
-    lc += 1
+    lc += 1  # noqa: SIM113
     if len(line) > 0 and line[0] == "@":
         entry_key = line[1:]
         entry = entry_key
         ok = bool(re.fullmatch(r"[A-Za-z][A-Za-z0-9_]*", entry_key))
-        if ok:
-            entries[entry] = []
-            continue
-        print(
-            f"line {lc} ERROR: allowed only alphabetical symbols and underscore, got '{entry_key}'"
-        )
-        quit(-1)
+        if not ok:
+            fail(
+                lc,
+                f"allowed only alphabetical symbols and underscore, got '{entry_key}'",
+            )
+        if entry in entries:
+            fail(lc, f"key '{entry_key}' is defined twice")
+        entries[entry] = []
     elif len(line) > 4 and line[2:4] == ": ":
         lang = line[0:2]
-        if not (lang.isalpha() and lang.islower()):
-            print(
-                f"line {lc} ERROR: expected lowercase language, got '{lang}'",
-                lang,
-            )
-            quit(-1)
+        # the language becomes a C identifier and is matched against the
+        # first two bytes of Accept-Language: ASCII only
+        if not re.fullmatch(r"[a-z]{2}", lang):
+            fail(lc, f"expected a two-letter lowercase language, got '{lang}'")
+        if not entry:
+            fail(lc, "a translation before the first @key")
+        if any(existing == lang for existing, _ in entries[entry]):
+            fail(lc, f"language '{lang}' is given twice for key '{entry}'")
+        translation = html_escape_translation(line[4:], lc)
 
         translation = line[4:]
         if languages.get(lang):
@@ -64,12 +99,35 @@ for raw_line in in_file.open(encoding="utf-8"):
 
         entries[entry].append((lang, translation))
     elif line != "":
-        print(f"line {lc} ERROR: bad line '{line}'")
-        quit(-1)
+        fail(lc, f"bad line '{line}'")
 
 if not entries:
     print(f"ERROR: no translations found in {in_file}")
-    quit(-1)
+    sys.exit(-1)
+
+for key, values in entries.items():
+    if not values:
+        print(f"ERROR: key '{key}' has no translations")
+        sys.exit(1)
+
+# server.c falls back to lang_en, and prints translation_lang as the language
+# code in /status
+if "en" not in languages:
+    print("ERROR: there must be an 'en' translation")
+    sys.exit(1)
+
+if "lang" not in entries:
+    print("ERROR: the '@lang' key is required")
+    sys.exit(1)
+
+for lang, value in entries["lang"]:
+    if value != lang:
+        print(f"ERROR: '@lang' for '{lang}' must be '{lang}', got '{value}'")
+        sys.exit(1)
+
+if {lang for lang, _ in entries["lang"]} != set(languages):
+    print("ERROR: '@lang' must be given for every language")
+    sys.exit(1)
 
 with out_h.open("w", encoding="utf-8") as out:
     wl(out, "#pragma once")
@@ -93,7 +151,10 @@ with out_h.open("w", encoding="utf-8") as out:
     wl(out, "\tblk_t value;")
     wl(out, "} TranslationEntry;")
     wl(out)
-    wl(out, "extern const TranslationEntry translations[lang_COUNT][translation_COUNT];")
+    wl(
+        out,
+        "extern const TranslationEntry translations[lang_COUNT][translation_COUNT];",
+    )
     wl(out)
     wl(out, "Lang lang_from_str(const char *str);")
 

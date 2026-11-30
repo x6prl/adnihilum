@@ -79,7 +79,11 @@ message(STATUS "Generating translations")
 execute_process(
   COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/translations.py
   WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+  RESULT_VARIABLE _AD_NIHILUM_TRANSLATIONS_RESULT
 )
+if(NOT _AD_NIHILUM_TRANSLATIONS_RESULT EQUAL 0)
+  message(FATAL_ERROR "tools/translations.py failed, see the message above")
+endif()
 
 if(ASSEMBLED_HTML)
   message(STATUS
