@@ -112,9 +112,14 @@ type runResult struct {
 	Cleanup          *cleanupResult    `json:"cleanup,omitempty"`
 }
 
+type createdBlob struct {
+	keyedID [16]byte
+	blobID  [16]byte
+}
+
 type workerResult struct {
 	runResult
-	created [][]byte
+	created []createdBlob
 }
 
 type targetConfig struct {
@@ -478,8 +483,8 @@ func printUsage(w io.Writer) {
 	fmt.Fprintf(w, "Usage: go run ./tools/adnihilum_bench.go [options]\n\n")
 	fmt.Fprintf(w, "Benchmark phases:\n")
 	fmt.Fprintf(w, "%sstatus : repeated GET /status with JSON validation\n", internalUsageIndent)
-	fmt.Fprintf(w, "%swrite  : repeated POST /blob/<id>; cleanup runs after the timed phase\n", internalUsageIndent)
-	fmt.Fprintf(w, "%se2e    : POST -> GET exact payload -> second GET expecting 404\n\n", internalUsageIndent)
+	fmt.Fprintf(w, "%swrite  : repeated POST /blob/<keyed-id>; cleanup uses returned Blob IDs\n", internalUsageIndent)
+	fmt.Fprintf(w, "%se2e    : POST -> GET by returned Blob ID -> second GET expecting 404\n\n", internalUsageIndent)
 	fmt.Fprintf(w, "Options:\n")
 	fmt.Fprintf(w, "%s--url URL                  Base URL to benchmark; repeat to compare multiple targets\n", internalUsageIndent)
 	fmt.Fprintf(w, "%s--phases LIST              Comma-separated phases (default: status,write,e2e)\n", internalUsageIndent)
@@ -784,13 +789,18 @@ func runPreflight(cfg benchConfig, target targetConfig, client *http.Client, ph 
 		_ = doRequest(client, cfg, "GET", target.BaseURL+target.StatusPath, nil)
 	case phaseWrite, phaseE2E:
 		seed := mustRandomUint64()
-		id := makeBlobID(seed, ph, processIndex, 0, ^uint64(0))
-		payload := makePayload(id, cfg.PayloadSize)
-		blobURL := target.BaseURL + target.BlobPrefix + hexString(id)
-		post := doRequest(client, cfg, "POST", blobURL, payload)
+		keyedID := makeKeyedID(seed, ph, processIndex, 0, ^uint64(0))
+		payload := makePayload(keyedID, cfg.PayloadSize)
+		keyedBlobURL := target.BaseURL + target.BlobPrefix + hexString(keyedID)
+		post := doRequest(client, cfg, "POST", keyedBlobURL, payload)
 		if post.err != nil || post.status != http.StatusOK {
 			return
 		}
+		blobID, err := parseBlobIDResponse(keyedID, post.body)
+		if err != nil {
+			return
+		}
+		blobURL := target.BaseURL + target.BlobPrefix + hexString(blobID)
 		get := doRequest(client, cfg, "GET", blobURL, nil)
 		if get.err == nil && get.status == http.StatusOK {
 			_ = doRequest(client, cfg, "GET", blobURL, nil)
@@ -866,7 +876,7 @@ func runWritePhase(cfg benchConfig, target targetConfig, client *http.Client, lo
 
 	merged := initRunResult(target.BaseURL, phaseWrite, localParallelism, processes)
 	errs := newErrorCollector(cfg.MaxErrorSamples)
-	var created [][]byte
+	var created []createdBlob
 	for workerIndex := 0; workerIndex < localParallelism; workerIndex++ {
 		worker := <-results
 		mergeInto(&merged, worker.runResult)
@@ -893,14 +903,15 @@ func writeWorker(cfg benchConfig, target targetConfig, client *http.Client, proc
 	errs := newErrorCollector(cfg.MaxErrorSamples)
 	runSeed := mustRandomUint64()
 	var seq uint64
-	created := make([][]byte, 0, 1024)
+	created := make([]createdBlob, 0, 1024)
 
 	for time.Now().Before(stopAt) {
-		id := makeBlobID(runSeed, phaseWrite, processIndex, workerIndex, seq)
+		keyedID := makeKeyedID(runSeed, phaseWrite, processIndex, workerIndex, seq)
 		seq++
-		payload := makePayload(id, cfg.PayloadSize)
+		payload := makePayload(keyedID, cfg.PayloadSize)
+		keyedBlobURL := target.BaseURL + target.BlobPrefix + hexString(keyedID)
 		opStart := time.Now()
-		outcome := doRequest(client, cfg, "POST", target.BaseURL+target.BlobPrefix+hexString(id), payload)
+		outcome := doRequest(client, cfg, "POST", keyedBlobURL, payload)
 		result.Attempts++
 		result.Operations++
 		result.Requests++
@@ -911,19 +922,26 @@ func writeWorker(cfg benchConfig, target targetConfig, client *http.Client, proc
 		result.OperationLatency.add(time.Since(opStart))
 		if outcome.err != nil {
 			result.Failures++
-			errs.add(fmt.Sprintf("POST %s%s: %v", target.BlobPrefix, hexString(id), outcome.err))
+			errs.add(fmt.Sprintf("POST %s: %v", keyedBlobURL, outcome.err))
 			continue
 		}
 		result.ProtoCounts[outcome.proto]++
 		if outcome.status != http.StatusOK {
 			result.Failures++
-			errs.add(fmt.Sprintf("POST %s%s: expected 200, got %d", target.BlobPrefix, hexString(id), outcome.status))
+			errs.add(fmt.Sprintf("POST %s: expected 200, got %d", keyedBlobURL, outcome.status))
+			continue
+		}
+		blobID, err := parseBlobIDResponse(keyedID, outcome.body)
+		if err != nil {
+			result.Failures++
+			errs.add(fmt.Sprintf("POST %s: invalid Blob ID response: %v", keyedBlobURL, err))
 			continue
 		}
 		result.Successes++
-		idCopy := make([]byte, len(id))
-		copy(idCopy, id[:])
-		created = append(created, idCopy)
+		created = append(created, createdBlob{
+			keyedID: keyedID,
+			blobID:  blobID,
+		})
 	}
 
 	result.ErrorSamples = errs.list()
@@ -961,14 +979,15 @@ func e2eWorker(cfg benchConfig, target targetConfig, client *http.Client, proces
 	var seq uint64
 
 	for time.Now().Before(stopAt) {
-		id := makeBlobID(runSeed, phaseE2E, processIndex, workerIndex, seq)
+		keyedID := makeKeyedID(runSeed, phaseE2E, processIndex, workerIndex, seq)
 		seq++
-		payload := makePayload(id, cfg.PayloadSize)
-		blobURL := target.BaseURL + target.BlobPrefix + hexString(id)
+		payload := makePayload(keyedID, cfg.PayloadSize)
+		keyedBlobURL := target.BaseURL + target.BlobPrefix + hexString(keyedID)
 		opStart := time.Now()
 		success := true
+		var blobURL string
 
-		postOutcome := doRequest(client, cfg, "POST", blobURL, payload)
+		postOutcome := doRequest(client, cfg, "POST", keyedBlobURL, payload)
 		result.Requests++
 		result.SentBytes += uint64(len(payload))
 		result.ReceivedBytes += uint64(len(postOutcome.body))
@@ -976,14 +995,23 @@ func e2eWorker(cfg benchConfig, target targetConfig, client *http.Client, proces
 		result.PostLatency.add(postOutcome.latency)
 		if postOutcome.err != nil {
 			result.Failures++
-			errs.add(fmt.Sprintf("POST %s: %v", blobURL, postOutcome.err))
+			errs.add(fmt.Sprintf("POST %s: %v", keyedBlobURL, postOutcome.err))
 			success = false
 		} else {
 			result.ProtoCounts[postOutcome.proto]++
 			if postOutcome.status != http.StatusOK {
 				result.Failures++
-				errs.add(fmt.Sprintf("POST %s: expected 200, got %d", blobURL, postOutcome.status))
+				errs.add(fmt.Sprintf("POST %s: expected 200, got %d", keyedBlobURL, postOutcome.status))
 				success = false
+			} else {
+				blobID, err := parseBlobIDResponse(keyedID, postOutcome.body)
+				if err != nil {
+					result.Failures++
+					errs.add(fmt.Sprintf("POST %s: invalid Blob ID response: %v", keyedBlobURL, err))
+					success = false
+				} else {
+					blobURL = target.BaseURL + target.BlobPrefix + hexString(blobID)
+				}
 			}
 		}
 
@@ -1047,12 +1075,12 @@ func e2eWorker(cfg benchConfig, target targetConfig, client *http.Client, proces
 	return workerResult{runResult: result}
 }
 
-func runCleanup(cfg benchConfig, target targetConfig, client *http.Client, ids [][]byte, cleanupParallelism int) cleanupResult {
+func runCleanup(cfg benchConfig, target targetConfig, client *http.Client, blobs []createdBlob, cleanupParallelism int) cleanupResult {
 	if cleanupParallelism <= 0 {
 		cleanupParallelism = 1
 	}
-	if cleanupParallelism > len(ids) {
-		cleanupParallelism = len(ids)
+	if cleanupParallelism > len(blobs) {
+		cleanupParallelism = len(blobs)
 	}
 	if cleanupParallelism == 0 {
 		return cleanupResult{}
@@ -1061,7 +1089,7 @@ func runCleanup(cfg benchConfig, target targetConfig, client *http.Client, ids [
 	start := time.Now()
 	var result cleanupResult
 	errs := newErrorCollector(cfg.MaxErrorSamples)
-	idCh := make(chan []byte, cleanupParallelism)
+	blobCh := make(chan createdBlob, cleanupParallelism)
 	var wg sync.WaitGroup
 	var mu sync.Mutex
 
@@ -1071,11 +1099,9 @@ func runCleanup(cfg benchConfig, target targetConfig, client *http.Client, ids [
 			defer wg.Done()
 			local := cleanupResult{}
 			localErrs := newErrorCollector(cfg.MaxErrorSamples)
-			for idBytes := range idCh {
-				var id [16]byte
-				copy(id[:], idBytes)
-				payload := makePayload(id, cfg.PayloadSize)
-				blobURL := target.BaseURL + target.BlobPrefix + hexString(id)
+			for blob := range blobCh {
+				payload := makePayload(blob.keyedID, cfg.PayloadSize)
+				blobURL := target.BaseURL + target.BlobPrefix + hexString(blob.blobID)
 				local.Attempts++
 
 				getOutcome := doRequest(client, cfg, "GET", blobURL, nil)
@@ -1091,7 +1117,8 @@ func runCleanup(cfg benchConfig, target targetConfig, client *http.Client, ids [
 					localErrs.add(fmt.Sprintf("cleanup GET %s: expected 200, got %d", blobURL, getOutcome.status))
 					continue
 				}
-				if !bytes.Equal(getOutcome.body, payload) {
+				payloadMatches := bytes.Equal(getOutcome.body, payload)
+				if !payloadMatches {
 					local.Failures++
 					localErrs.add(fmt.Sprintf("cleanup GET %s: payload mismatch", blobURL))
 				}
@@ -1110,7 +1137,9 @@ func runCleanup(cfg benchConfig, target targetConfig, client *http.Client, ids [
 					localErrs.add(fmt.Sprintf("cleanup GET %s (404 check): expected 404, got %d", blobURL, verifyOutcome.status))
 					continue
 				}
-				local.Successes++
+				if payloadMatches {
+					local.Successes++
+				}
 			}
 
 			mu.Lock()
@@ -1126,10 +1155,10 @@ func runCleanup(cfg benchConfig, target targetConfig, client *http.Client, ids [
 		}()
 	}
 
-	for _, id := range ids {
-		idCh <- id
+	for _, blob := range blobs {
+		blobCh <- blob
 	}
-	close(idCh)
+	close(blobCh)
 	wg.Wait()
 	result.WallSeconds = time.Since(start).Seconds()
 	result.ErrorSamples = errs.list()
@@ -1258,7 +1287,22 @@ func numberField(m map[string]any, key string) (float64, bool) {
 	}
 }
 
-func makeBlobID(runSeed uint64, ph phase, processIndex, workerIndex int, seq uint64) [16]byte {
+// parseBlobIDResponse validates the server-generated storage ID returned by POST.
+// The server must return exactly 16 raw bytes, with the first 8 bytes copied
+// from the client-supplied 128-bit Keyed ID.
+func parseBlobIDResponse(keyedID [16]byte, body []byte) ([16]byte, error) {
+	var blobID [16]byte
+	if len(body) != len(blobID) {
+		return blobID, fmt.Errorf("expected 16 bytes, got %d", len(body))
+	}
+	copy(blobID[:], body)
+	if !bytes.Equal(blobID[:8], keyedID[:8]) {
+		return [16]byte{}, errors.New("first 8 bytes do not match Keyed ID")
+	}
+	return blobID, nil
+}
+
+func makeKeyedID(runSeed uint64, ph phase, processIndex, workerIndex int, seq uint64) [16]byte {
 	var id [16]byte
 	const phaseStatusTag uint16 = 0x5151
 	const phaseWriteTag uint16 = 0x7171
