@@ -1244,8 +1244,8 @@ static enum MHD_Result ahc(void *cls, struct MHD_Connection *conn,
 					ctx->upload_deadline =
 						monotonic_now_s() +
 						UPLOAD_DEADLINE_S;
-				} else if (ctx->upload_deadline >
-					   monotonic_now_s()) {
+				} else if (monotonic_now_s() >=
+					   ctx->upload_deadline) {
 					LOGD("%s connection is too slow, closing it!\n",
 					     url);
 					AHC_RETURN(MHD_NO);
