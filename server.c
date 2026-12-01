@@ -206,7 +206,6 @@ enum HEADER_PROFILE {
 	HP_COUNT
 };
 
-#define _CONTENT_TYPE_STRING_MAX_SIZE (38)
 #define _CONTENT_TYPE_HTML "text/html; charset=utf-8"
 #define _CONTENT_TYPE_CSS "text/css; charset=utf-8"
 #define _CONTENT_TYPE_JS "application/javascript; charset=utf-8"
@@ -219,104 +218,53 @@ enum HEADER_PROFILE {
 typedef struct {
 	uint8_t *data;
 	size_t size;
-	const char content_type[_CONTENT_TYPE_STRING_MAX_SIZE];
 } asset_t;
 
-enum assets_id_t {
-#if ASSEMBLED_HTML
-	ASSET_CLIENT_ASSEMBLED_HTML = 0,
-	ASSET_CLIENT_SIMPLE_ASSEMBLED_HTML,
-	ASSET_CLIENT_RECEIVE_ASSEMBLED_HTML,
-#else
-	ASSET_CLIENT_HTML = 0,
-	ASSET_CLIENT_SIMPLE_HTML,
-	ASSET_CLIENT_RECEIVE_HTML,
-	ASSET_CLIENT_CSS,
-	ASSET_CLIENT_SIMPLE_CSS,
-	ASSET_CLIENT_SHARED_JS,
-	ASSET_CLIENT_SEND_JS,
-	ASSET_CLIENT_RECEIVE_JS,
-	ASSET_CLIENT_JS,
-	ASSET_QRCODE_JS,
-#endif
-	ASSET_ADNIHILUM128_PNG,
-	ASSET_OG_IMAGE_PNG,
-	ASSETS_COUNT,
-};
+typedef struct {
+	const char *url;
+	const char *file;
+	const char *content_type;
+} asset_metadata_t;
 
 #if ASSEMBLED_HTML
-#define ASSET_CLIENT_HTML (ASSET_CLIENT_ASSEMBLED_HTML)
-#define ASSET_CLIENT_SIMPLE_HTML (ASSET_CLIENT_SIMPLE_ASSEMBLED_HTML)
-#define ASSET_CLIENT_RECEIVE_HTML (ASSET_CLIENT_RECEIVE_ASSEMBLED_HTML)
+#define HTML_SUFFIX "_assembled.html"
+#else
+#define HTML_SUFFIX ".html"
 #endif
+
+#if JS_MINIFY
+#define JS_SUFFIX ".min.js"
+#else
+#define JS_SUFFIX ".js"
+#endif
+
+static const asset_metadata_t asset_metadatas[] = {
+	{ "/", "assets/client" HTML_SUFFIX, _CONTENT_TYPE_HTML },
+	{ "/simple", "assets/client-simple" HTML_SUFFIX, _CONTENT_TYPE_HTML },
+	{ "/receive", "assets/client-receive" HTML_SUFFIX, _CONTENT_TYPE_HTML },
+#if !ASSEMBLED_HTML
+	{ "/client.css", "assets/client.css", _CONTENT_TYPE_CSS },
+	{ "/client-simple.css", "assets/client-simple.css", _CONTENT_TYPE_CSS },
+
+	{ "/client-shared.js", "assets/client-shared" JS_SUFFIX,
+	  _CONTENT_TYPE_JS },
+	{ "/client-send.js", "assets/client-send" JS_SUFFIX, _CONTENT_TYPE_JS },
+	{ "/client-receive.js", "assets/client-receive" JS_SUFFIX,
+	  _CONTENT_TYPE_JS },
+	{ "/client.js", "assets/client" JS_SUFFIX, _CONTENT_TYPE_JS },
+	{ "/qrcode.js", "assets/qrcode" JS_SUFFIX, _CONTENT_TYPE_JS },
+#endif
+	{ "/adnihilum128.png", "assets/adnihilum128.png", _CONTENT_TYPE_PNG },
+	{ "/og-image.png", "assets/og-image.png", _CONTENT_TYPE_PNG },
+};
+
+#undef HTML_SUFFIX
+#undef JS_SUFFIX
+
+#define ASSETS_COUNT (sizeof(asset_metadatas) / sizeof(asset_metadatas[0]))
 
 static uint8_t *assets_memory;
-
-static asset_t assets[lang_COUNT][ASSETS_COUNT] = { {
-	[ASSET_CLIENT_HTML] = { .content_type = _CONTENT_TYPE_HTML },
-	[ASSET_CLIENT_SIMPLE_HTML] = { .content_type = _CONTENT_TYPE_HTML },
-	[ASSET_CLIENT_RECEIVE_HTML] = { .content_type = _CONTENT_TYPE_HTML },
-#if !ASSEMBLED_HTML
-	[ASSET_CLIENT_CSS] = { .content_type = _CONTENT_TYPE_CSS },
-	[ASSET_CLIENT_SIMPLE_CSS] = { .content_type = _CONTENT_TYPE_CSS },
-	[ASSET_CLIENT_SHARED_JS] = { .content_type = _CONTENT_TYPE_JS },
-	[ASSET_CLIENT_SEND_JS] = { .content_type = _CONTENT_TYPE_JS },
-	[ASSET_CLIENT_RECEIVE_JS] = { .content_type = _CONTENT_TYPE_JS },
-	[ASSET_CLIENT_JS] = { .content_type = _CONTENT_TYPE_JS },
-	[ASSET_QRCODE_JS] = { .content_type = _CONTENT_TYPE_JS },
-#endif
-	[ASSET_ADNIHILUM128_PNG] = { .content_type = _CONTENT_TYPE_PNG },
-	[ASSET_OG_IMAGE_PNG] = { .content_type = _CONTENT_TYPE_PNG },
-} };
-
-static const char *asset_file_paths[ASSETS_COUNT] = {
-#if ASSEMBLED_HTML
-	[ASSET_CLIENT_ASSEMBLED_HTML] = "assets/client_assembled.html",
-	[ASSET_CLIENT_SIMPLE_ASSEMBLED_HTML] =
-		"assets/client-simple_assembled.html",
-	[ASSET_CLIENT_RECEIVE_ASSEMBLED_HTML] =
-		"assets/client-receive_assembled.html",
-#else
-	[ASSET_CLIENT_HTML] = "assets/client.html",
-	[ASSET_CLIENT_SIMPLE_HTML] = "assets/client-simple.html",
-	[ASSET_CLIENT_RECEIVE_HTML] = "assets/client-receive.html",
-	[ASSET_CLIENT_CSS] = "assets/client.css",
-	[ASSET_CLIENT_SIMPLE_CSS] = "assets/client-simple.css",
-#if JS_MINIFY
-	[ASSET_CLIENT_SHARED_JS] = "assets/client-shared.min.js",
-	[ASSET_CLIENT_SEND_JS] = "assets/client-send.min.js",
-	[ASSET_CLIENT_RECEIVE_JS] = "assets/client-receive.min.js",
-	[ASSET_CLIENT_JS] = "assets/client.min.js",
-	[ASSET_QRCODE_JS] = "assets/qrcode.min.js",
-#else
-	[ASSET_CLIENT_SHARED_JS] = "assets/client-shared.js",
-	[ASSET_CLIENT_SEND_JS] = "assets/client-send.js",
-	[ASSET_CLIENT_RECEIVE_JS] = "assets/client-receive.js",
-	[ASSET_CLIENT_JS] = "assets/client.js",
-	[ASSET_QRCODE_JS] = "assets/qrcode.js",
-#endif // JS_MINIFY
-#endif // ASSEMBLED_HTML
-	[ASSET_ADNIHILUM128_PNG] = "assets/adnihilum128.png",
-	[ASSET_OG_IMAGE_PNG] = "assets/og-image.png",
-};
-
-#define ASSET_PATH_STRING_MAX_SIZE 32
-static const char asset_paths[ASSETS_COUNT][ASSET_PATH_STRING_MAX_SIZE] = {
-	[ASSET_CLIENT_HTML] = "/",
-	[ASSET_CLIENT_SIMPLE_HTML] = "/simple",
-	[ASSET_CLIENT_RECEIVE_HTML] = "/receive",
-#if !ASSEMBLED_HTML
-	[ASSET_CLIENT_CSS] = "/client.css",
-	[ASSET_CLIENT_SIMPLE_CSS] = "/client-simple.css",
-	[ASSET_CLIENT_SHARED_JS] = "/client-shared.js",
-	[ASSET_CLIENT_SEND_JS] = "/client-send.js",
-	[ASSET_CLIENT_RECEIVE_JS] = "/client-receive.js",
-	[ASSET_CLIENT_JS] = "/client.js",
-	[ASSET_QRCODE_JS] = "/qrcode.js",
-#endif
-	[ASSET_ADNIHILUM128_PNG] = "/adnihilum128.png",
-	[ASSET_OG_IMAGE_PNG] = "/og-image.png",
-};
+static asset_t assets[lang_COUNT][ASSETS_COUNT];
 
 /*
  * In case of errors server will not start, thus we do not care of closing fds — OS will do it automatically
@@ -431,7 +379,7 @@ bool assets_load()
 	// open assets and calculate size
 	for (size_t i = 0; i < ASSETS_COUNT; ++i) {
 		ssize_t asset_size = open_file_and_get_size(
-			asset_file_paths[i], &file_descriptors[i]);
+			asset_metadatas[i].file, &file_descriptors[i]);
 		if (asset_size < 0) {
 			return false;
 		}
@@ -453,7 +401,7 @@ bool assets_load()
 
 		if (!read_and_close_file(file_descriptors[i], current_ptr,
 					 asset_size)) {
-			LOGE("Failed to read file %s", asset_file_paths[i]);
+			LOGE("Failed to read file %s", asset_metadatas[i].file);
 			return false;
 		}
 
@@ -461,10 +409,10 @@ bool assets_load()
 		assets[0][i].size = asset_size;
 		current_ptr += asset_size;
 	}
-	LOG("%u static assets loaded for paths:", ASSETS_COUNT);
+	LOG("%zu static assets loaded for paths:", ASSETS_COUNT);
 	for (size_t i = 0; i < ASSETS_COUNT; ++i) {
-		LOG("%s", asset_paths[i]);
-		LOGD("%s\t%.1fKiB\n", asset_file_paths[i],
+		LOG("%s", asset_metadatas[i].url);
+		LOGD("%s\t%.1fKiB\n", asset_metadatas[i].file,
 		     (float)assets[0][i].size / 1024.f);
 	}
 	LOGD("total size %zu bytes\n", assets_size_total);
@@ -509,17 +457,14 @@ bool translate_assets()
 	return true;
 }
 
-bool asset_find(Lang language, const char *url, asset_t **asset)
+static const asset_metadata_t *asset_find(const char *url)
 {
 	for (size_t i = 0; i < ASSETS_COUNT; ++i) {
-		if (0 ==
-		    strncmp(url, asset_paths[i], ASSET_PATH_STRING_MAX_SIZE)) {
-			*asset = &assets[language][i];
-			return true;
+		if (0 == strcmp(url, asset_metadatas[i].url)) {
+			return &asset_metadatas[i];
 		}
 	}
-	*asset = NULL;
-	return false;
+	return NULL;
 }
 
 static uint8_t *tls_key_and_cert_memory;
@@ -624,8 +569,9 @@ static char *html_uptime_ptr[lang_COUNT], *html_version_ptr[lang_COUNT];
 
 static uint8_t *find_16_scalar(const uint8_t *data, size_t size, uint8_t ch)
 {
-	if (size < REPLACE_SIZE)
+	if (size < REPLACE_SIZE) {
 		return NULL;
+	}
 	for (size_t i = 0; i <= size - REPLACE_SIZE; ++i) {
 		if (data[i] == ch &&
 		    all16_eq_byte_scalar(data + i, size - i, ch))
@@ -892,9 +838,10 @@ static ctxalloc_t *req_ctxalloc;
 // Handles rate limiting, static asset serving, blob POST/GET, and health
 // checks.
 static enum MHD_Result ahc(void *cls, struct MHD_Connection *conn,
-			   const char *url_path_str, const char *http_method_str,
-			   const char *ver, const char *upload_data,
-			   size_t *upload_data_size, void **con_cls)
+			   const char *url_path_str,
+			   const char *http_method_str, const char *ver,
+			   const char *upload_data, size_t *upload_data_size,
+			   void **con_cls)
 {
 	(void)cls;
 	(void)ver;
@@ -1000,13 +947,16 @@ static enum MHD_Result ahc(void *cls, struct MHD_Connection *conn,
 	{ // parsing http method
 		switch (http_method_str[0]) {
 		case 'G':
-			if (http_method_str[1] == 'E' && http_method_str[2] == 'T' &&
+			if (http_method_str[1] == 'E' &&
+			    http_method_str[2] == 'T' &&
 			    http_method_str[3] == '\0')
 				http_method = HTTP_METHOD_GET;
 			break;
 		case 'P':
-			if (http_method_str[1] == 'O' && http_method_str[2] == 'S' &&
-			    http_method_str[3] == 'T' && http_method_str[4] == '\0')
+			if (http_method_str[1] == 'O' &&
+			    http_method_str[2] == 'S' &&
+			    http_method_str[3] == 'T' &&
+			    http_method_str[4] == '\0')
 				http_method = HTTP_METHOD_POST;
 			break;
 		}
@@ -1025,9 +975,12 @@ static enum MHD_Result ahc(void *cls, struct MHD_Connection *conn,
 			    url_path_str[4] == 'p' && url_path_str[5] == 'l' &&
 			    url_path_str[6] == 'e' && url_path_str[7] == '\0') {
 				url_path = URL_PATH_SIMPLE;
-			} else if (url_path_str[2] == 't' && url_path_str[3] == 'a' &&
-				   url_path_str[4] == 't' && url_path_str[5] == 'u' &&
-				   url_path_str[6] == 's' && url_path_str[7] == '\0') {
+			} else if (url_path_str[2] == 't' &&
+				   url_path_str[3] == 'a' &&
+				   url_path_str[4] == 't' &&
+				   url_path_str[5] == 'u' &&
+				   url_path_str[6] == 's' &&
+				   url_path_str[7] == '\0') {
 				url_path = URL_PATH_STATUS;
 			}
 			break;
@@ -1055,13 +1008,17 @@ static enum MHD_Result ahc(void *cls, struct MHD_Connection *conn,
 
 	// TODO: set for HTMLs above, while path checking
 	// or even merge path checking and asset finding in one function
-	asset_t *asset = NULL;
+	const asset_metadata_t *found_asset_metadata =
+		(HTTP_METHOD_GET == http_method) ? asset_find(url_path_str) :
+						   NULL;
+	asset_t *found_asset =
+		found_asset_metadata ?
+			&assets[language] //
+			       [ // NOTE: here we calculate asset index
+				       found_asset_metadata - asset_metadatas] :
+			NULL;
 	// any of static assets, including client htmls
-	bool is_get_path_static_asset = false;
-	if (HTTP_METHOD_GET == http_method) {
-		is_get_path_static_asset =
-			asset_find(language, url_path_str, &asset);
-	}
+	bool is_get_path_static_asset = NULL != found_asset_metadata;
 
 #if STATISTICS
 	if (new_ctx) {
@@ -1359,8 +1316,10 @@ static enum MHD_Result ahc(void *cls, struct MHD_Connection *conn,
 					' ';
 			}
 			AHC_RETURN(send_response(
-				conn, MHD_HTTP_OK, asset->data, asset->size,
-				asset->content_type, MHD_RESPMEM_PERSISTENT,
+				conn, MHD_HTTP_OK, found_asset->data,
+				found_asset->size,
+				found_asset_metadata->content_type,
+				MHD_RESPMEM_PERSISTENT,
 				is_html_requested ? HP_HTML_VIEWER :
 						    HP_STATIC_ASSET));
 		} else if (URL_PATH_STATUS == url_path) {
