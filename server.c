@@ -1596,7 +1596,7 @@ int main(int argc, char **argv)
 			      MHD_OPTION_LISTENING_ADDRESS_REUSE, 1,
 			      MHD_OPTION_CONNECTION_LIMIT,
 			      (unsigned int)REQUESTS_MAX,
-#if DEBOUNCER
+#if DEBOUNCER && !TAILSCALE
 			      MHD_OPTION_PER_IP_CONNECTION_LIMIT,
 			      (unsigned int)PER_IP_CONN_LIMIT,
 #endif
@@ -1609,7 +1609,7 @@ int main(int argc, char **argv)
 			      MHD_OPTION_LISTENING_ADDRESS_REUSE, 1,
 			      MHD_OPTION_CONNECTION_LIMIT,
 			      (unsigned int)REQUESTS_MAX,
-#if DEBOUNCER
+#if DEBOUNCER && !TAILSCALE
 			      MHD_OPTION_PER_IP_CONNECTION_LIMIT,
 			      (unsigned int)PER_IP_CONN_LIMIT,
 #endif
