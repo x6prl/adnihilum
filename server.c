@@ -101,6 +101,7 @@ static struct {
 	uint64_t connections_debounced;
 	uint64_t page_root_total;
 	uint64_t page_simple_total;
+	uint64_t page_receive_total;
 	uint64_t lang_en;
 	uint64_t lang_ru;
 	uint64_t lang_de;
@@ -179,6 +180,24 @@ connection_peer_addr([[maybe_unused]] struct MHD_Connection *conn,
 	return ci ? ci->client_addr : NULL;
 }
 
+enum URL_PATH {
+	URL_PATH_INVALID = -1,
+	URL_PATH_ROOT = 0,
+	URL_PATH_SIMPLE,
+	URL_PATH_RECEIVE,
+	URL_PATH_BLOB,
+	URL_PATH_STATUS,
+	URL_PATH_OTHER,
+	URL_PATH_COUNT,
+};
+
+enum HTTP_METHOD {
+	HTTP_METHOD_GET = 0,
+	HTTP_METHOD_POST,
+	HTTP_METHOD_OTHER,
+	HTTP_METHOD_COUNT,
+};
+
 enum HEADER_PROFILE {
 	HP_OTHER,
 	HP_HTML_VIEWER,
@@ -224,19 +243,20 @@ enum assets_id_t {
 	ASSET_OG_IMAGE_PNG,
 	ASSETS_COUNT,
 };
+
+#if ASSEMBLED_HTML
+#define ASSET_CLIENT_HTML (ASSET_CLIENT_ASSEMBLED_HTML)
+#define ASSET_CLIENT_SIMPLE_HTML (ASSET_CLIENT_SIMPLE_ASSEMBLED_HTML)
+#define ASSET_CLIENT_RECEIVE_HTML (ASSET_CLIENT_RECEIVE_ASSEMBLED_HTML)
+#endif
+
 static uint8_t *assets_memory;
 
 static asset_t assets[lang_COUNT][ASSETS_COUNT] = { {
-#if ASSEMBLED_HTML
-	[ASSET_CLIENT_ASSEMBLED_HTML] = { .content_type = _CONTENT_TYPE_HTML },
-	[ASSET_CLIENT_SIMPLE_ASSEMBLED_HTML] = { .content_type =
-							 _CONTENT_TYPE_HTML },
-	[ASSET_CLIENT_RECEIVE_ASSEMBLED_HTML] = { .content_type =
-							  _CONTENT_TYPE_HTML },
-#else
 	[ASSET_CLIENT_HTML] = { .content_type = _CONTENT_TYPE_HTML },
 	[ASSET_CLIENT_SIMPLE_HTML] = { .content_type = _CONTENT_TYPE_HTML },
 	[ASSET_CLIENT_RECEIVE_HTML] = { .content_type = _CONTENT_TYPE_HTML },
+#if !ASSEMBLED_HTML
 	[ASSET_CLIENT_CSS] = { .content_type = _CONTENT_TYPE_CSS },
 	[ASSET_CLIENT_SIMPLE_CSS] = { .content_type = _CONTENT_TYPE_CSS },
 	[ASSET_CLIENT_SHARED_JS] = { .content_type = _CONTENT_TYPE_JS },
@@ -274,22 +294,18 @@ static const char *asset_file_paths[ASSETS_COUNT] = {
 	[ASSET_CLIENT_RECEIVE_JS] = "assets/client-receive.js",
 	[ASSET_CLIENT_JS] = "assets/client.js",
 	[ASSET_QRCODE_JS] = "assets/qrcode.js",
-#endif
-#endif
+#endif // JS_MINIFY
+#endif // ASSEMBLED_HTML
 	[ASSET_ADNIHILUM128_PNG] = "assets/adnihilum128.png",
 	[ASSET_OG_IMAGE_PNG] = "assets/og-image.png",
 };
 
 #define ASSET_PATH_STRING_MAX_SIZE 32
 static const char asset_paths[ASSETS_COUNT][ASSET_PATH_STRING_MAX_SIZE] = {
-#if ASSEMBLED_HTML
-	[ASSET_CLIENT_ASSEMBLED_HTML] = "/",
-	[ASSET_CLIENT_SIMPLE_ASSEMBLED_HTML] = "/simple",
-	[ASSET_CLIENT_RECEIVE_ASSEMBLED_HTML] = "/receive",
-#else
 	[ASSET_CLIENT_HTML] = "/",
 	[ASSET_CLIENT_SIMPLE_HTML] = "/simple",
 	[ASSET_CLIENT_RECEIVE_HTML] = "/receive",
+#if !ASSEMBLED_HTML
 	[ASSET_CLIENT_CSS] = "/client.css",
 	[ASSET_CLIENT_SIMPLE_CSS] = "/client-simple.css",
 	[ASSET_CLIENT_SHARED_JS] = "/client-shared.js",
@@ -876,9 +892,9 @@ static ctxalloc_t *req_ctxalloc;
 // Handles rate limiting, static asset serving, blob POST/GET, and health
 // checks.
 static enum MHD_Result ahc(void *cls, struct MHD_Connection *conn,
-			   const char *url, const char *method, const char *ver,
-			   const char *upload_data, size_t *upload_data_size,
-			   void **con_cls)
+			   const char *url_path_str, const char *http_method_str,
+			   const char *ver, const char *upload_data,
+			   size_t *upload_data_size, void **con_cls)
 {
 	(void)cls;
 	(void)ver;
@@ -909,7 +925,7 @@ static enum MHD_Result ahc(void *cls, struct MHD_Connection *conn,
 		conn, MHD_CONNECTION_INFO_CLIENT_ADDRESS);
 #ifdef DEBUG
 	LOGD("====== REQ %s ======\n", now_local_iso8601());
-	LOGD("%s %s %s\n", method, url, ver);
+	LOGD("%s %s %s\n", http_method_str, url_path_str, ver);
 
 	MHD_get_connection_values(conn, MHD_COOKIE_KIND, &log_cookie_cb, NULL);
 	MHD_get_connection_values(conn, MHD_GET_ARGUMENT_KIND, &log_query_cb,
@@ -963,32 +979,88 @@ static enum MHD_Result ahc(void *cls, struct MHD_Connection *conn,
 #endif
 	);
 
-	bool is_get = (0 == memcmp(method, "GET", 4));
 	Lang language = lang_en;
-	asset_t *asset = NULL;
-	bool is_get_path_static = false;
-	bool is_get_path_root = false;
-#if STATISTICS
-	bool is_get_path_simple = false;
-#endif
-	const char *language_header = MHD_lookup_connection_value(
-		conn, MHD_HEADER_KIND, "Accept-Language");
-	if (language_header) {
-		LOGD("Accept-Language: %s\n", language_header);
-		if (language_header[0] != '\0' && language_header[1] != '\0') {
-			// we have 2 symbols
-			language = lang_from_str(language_header);
+	{ // parsing language header
+		const char *language_header = MHD_lookup_connection_value(
+			conn, MHD_HEADER_KIND, "Accept-Language");
+		if (language_header) {
+			LOGD("Accept-Language: %s\n", language_header);
+			if (language_header[0] != '\0' &&
+			    language_header[1] != '\0') {
+				// we have 2 symbols
+				language = lang_from_str(language_header);
+			}
+			// language = lang_ru;
+		} else {
+			LOGD("no language header\n");
 		}
-		// language = lang_ru;
-	} else {
-		LOGD("no language header\n");
 	}
-	if (is_get) {
-		is_get_path_root = 0 == memcmp(url, "/", 2);
-#if STATISTICS
-		is_get_path_simple = 0 == memcmp(url, "/simple", 8);
-#endif
-		is_get_path_static = asset_find(language, url, &asset);
+
+	enum HTTP_METHOD http_method = HTTP_METHOD_OTHER;
+	{ // parsing http method
+		switch (http_method_str[0]) {
+		case 'G':
+			if (http_method_str[1] == 'E' && http_method_str[2] == 'T' &&
+			    http_method_str[3] == '\0')
+				http_method = HTTP_METHOD_GET;
+			break;
+		case 'P':
+			if (http_method_str[1] == 'O' && http_method_str[2] == 'S' &&
+			    http_method_str[3] == 'T' && http_method_str[4] == '\0')
+				http_method = HTTP_METHOD_POST;
+			break;
+		}
+	}
+
+	enum URL_PATH url_path = URL_PATH_INVALID;
+	// parsing url path
+	if (*url_path_str == '/') {
+		url_path = URL_PATH_OTHER;
+		switch (url_path_str[1]) {
+		case '\0':
+			url_path = URL_PATH_ROOT;
+			break;
+		case 's':
+			if (url_path_str[2] == 'i' && url_path_str[3] == 'm' &&
+			    url_path_str[4] == 'p' && url_path_str[5] == 'l' &&
+			    url_path_str[6] == 'e' && url_path_str[7] == '\0') {
+				url_path = URL_PATH_SIMPLE;
+			} else if (url_path_str[2] == 't' && url_path_str[3] == 'a' &&
+				   url_path_str[4] == 't' && url_path_str[5] == 'u' &&
+				   url_path_str[6] == 's' && url_path_str[7] == '\0') {
+				url_path = URL_PATH_STATUS;
+			}
+			break;
+		case 'r':
+			if (url_path_str[2] == 'e' && url_path_str[3] == 'c' &&
+			    url_path_str[4] == 'e' && url_path_str[5] == 'i' &&
+			    url_path_str[6] == 'v' && url_path_str[7] == 'e' &&
+			    url_path_str[8] == '\0') {
+				url_path = URL_PATH_RECEIVE;
+			}
+			break;
+		case 'b':
+			if (url_path_str[2] == 'l' && url_path_str[3] == 'o' &&
+			    url_path_str[4] == 'b' && url_path_str[5] == '/') {
+				url_path = URL_PATH_BLOB;
+			}
+			break;
+		}
+	}
+
+	bool is_html_requested = HTTP_METHOD_GET == http_method &&
+				 (URL_PATH_ROOT == url_path ||
+				  URL_PATH_SIMPLE == url_path ||
+				  URL_PATH_RECEIVE == url_path);
+
+	// TODO: set for HTMLs above, while path checking
+	// or even merge path checking and asset finding in one function
+	asset_t *asset = NULL;
+	// any of static assets, including client htmls
+	bool is_get_path_static_asset = false;
+	if (HTTP_METHOD_GET == http_method) {
+		is_get_path_static_asset =
+			asset_find(language, url_path_str, &asset);
 	}
 
 #if STATISTICS
@@ -1003,7 +1075,7 @@ static enum MHD_Result ahc(void *cls, struct MHD_Connection *conn,
 	// Per-IP debounce
 	if (!ctx->rate_checked) {
 		ctx->rate_checked = true;
-		bool should_limit = !is_get_path_static;
+		bool should_limit = !is_get_path_static_asset;
 		if (should_limit && !debouncer_allow_addr(peer)) {
 			LOGD("Request debounced (429 Too Many Requests).\n");
 #if STATISTICS
@@ -1018,120 +1090,20 @@ static enum MHD_Result ahc(void *cls, struct MHD_Connection *conn,
 	if (new_ctx)
 		AHC_RETURN(MHD_YES);
 
-	bool is_path_blob = 0 == strncmp(url, "/blob/", 6);
-
-	if (!is_path_blob) {
-		if (*upload_data_size) {
-			LOGD("%s requested, but contains body, closing the connection\n",
-			     url);
-			AHC_RETURN(MHD_NO);
-		} else {
-			LOGD("%s requested…\n", url);
-		}
-		if (is_get_path_static) {
-#if STATISTICS
-			if (is_get_path_root) {
-				statistics.page_root_total += 1;
-				*(&(statistics.lang_en) + language) +=
-					1; // TODO: rewrite to switch
-			} else if (is_get_path_simple) {
-				statistics.page_simple_total += 1;
-				*(&(statistics.lang_en) + language) +=
-					1; // TODO: rewrite to switch
-			} else if (0 == strncmp(url, "/receive", 9)) {
-				*(&(statistics.lang_en) + language) +=
-					1; // TODO: rewrite to switch
-			}
-#endif
-			if (is_get_path_root) {
-				// NOTE: be careful
-				snprintf(html_uptime_ptr[language],
-					 REPLACE_SIZE, "%-14.1fH",
-					 app_uptime_hours());
-				html_uptime_ptr[language][REPLACE_SIZE - 1] =
-					' ';
-				// NOTE: be careful
-				snprintf(html_version_ptr[language],
-					 REPLACE_SIZE, "%-15.15s",
-					 AD_NIHILUM_VERSION);
-				html_version_ptr[language][REPLACE_SIZE - 1] =
-					' ';
-			}
-			AHC_RETURN(send_response(
-				conn, MHD_HTTP_OK, asset->data, asset->size,
-				asset->content_type, MHD_RESPMEM_PERSISTENT,
-				is_get_path_root ? HP_HTML_VIEWER :
-						   HP_STATIC_ASSET));
-		} else if (0 == strncmp(url, "/status", 8)) {
-			storage_status_t stats = storage_status();
-			size_t blobs_in_use = 0;
-			for (size_t j = 0;
-			     j < sizeof(stats.in_use) / sizeof(stats.in_use[0]);
-			     ++j) {
-				blobs_in_use += stats.in_use[j];
-			}
-
-			char payload[384];
-#if STATISTICS
-			int written = snprintf(
-				payload, sizeof(payload),
-				"{\"uptime_hours\":%.1f,\"total_served\":%u,"
-				"\"blobs_in_use\":%zu,\"connections\":{"
-				"\"total\":%zu,\"unknown\":%zu,"
-				"\"debounced\":%zu},\"pages\":{"
-				"\"/\":%llu,\"/simple\":%llu},\"langs\":{"
-				"\"en\":%llu,\"ru\":%llu,\"de\":%llu,\"zh\":%llu,"
-				"\"uk\":%llu,\"es\":%llu,\"hi\":%llu,\"bn\":%llu,"
-				"\"pt\":%llu,\"ja\":%llu,\"ar\":%llu,\"kk\":%llu}}",
-				app_uptime_hours(), statistics.total_served,
-				blobs_in_use, statistics.connections_total,
-				statistics.connections_unknown,
-				statistics.connections_debounced,
-				(unsigned long long)statistics.page_root_total,
-				(unsigned long long)statistics.page_simple_total,
-				(unsigned long long)statistics.lang_en,
-				(unsigned long long)statistics.lang_ru,
-				(unsigned long long)statistics.lang_de,
-				(unsigned long long)statistics.lang_zh,
-				(unsigned long long)statistics.lang_uk,
-				(unsigned long long)statistics.lang_es,
-				(unsigned long long)statistics.lang_hi,
-				(unsigned long long)statistics.lang_bn,
-				(unsigned long long)statistics.lang_pt,
-				(unsigned long long)statistics.lang_ja,
-				(unsigned long long)statistics.lang_ar,
-				(unsigned long long)statistics.lang_kk);
-#else
-			int written = snprintf(payload, sizeof(payload),
-					       "{\"uptime_hours\":%.1f,"
-					       "\"blobs_in_use\":%zu}",
-					       app_uptime_hours(),
-					       blobs_in_use);
-#endif
-			if (written < 0 || (size_t)written >= sizeof(payload)) {
-				AHC_RETURN(send_text(
-					conn, MHD_HTTP_INTERNAL_SERVER_ERROR,
-					"Status error"));
-			}
-
-			AHC_RETURN(send_response(
-				conn, MHD_HTTP_OK, payload, (size_t)written,
-				"application/json; charset=utf-8",
-				MHD_RESPMEM_MUST_COPY, HP_OTHER));
-		}
-	} else if (ID_LENGTH == strnlen(url + 6, 1 + ID_LENGTH)) {
+	if (URL_PATH_BLOB == url_path &&
+	    ID_LENGTH == strnlen(url_path_str + 6, 1 + ID_LENGTH)) {
 		// path is '/blob/*'
 		htable_key_t id_from_url;
-		if (!id_hex_to_bytes(url + 6, id_from_url.bytes) ||
+		if (!id_hex_to_bytes(url_path_str + 6, id_from_url.bytes) ||
 		    (!id_from_url.h && !id_from_url.l)) {
-			LOGD("%s Bad or Null id!\n", url);
+			LOGD("%s Bad or Null id!\n", url_path_str);
 			AHC_RETURN(MHD_NO);
 		}
-		if (is_get) {
+		if (HTTP_METHOD_GET == http_method) {
 			// GET /blob/*
 			blk_t blob = storage_blob_get(id_from_url);
 			if (!blob.size) {
-				LOGD("%s Not found!\n", url);
+				LOGD("%s Not found!\n", url_path_str);
 				AHC_RETURN(send_text(conn, MHD_HTTP_NOT_FOUND,
 						     "Not Found"));
 			}
@@ -1140,7 +1112,7 @@ static enum MHD_Result ahc(void *cls, struct MHD_Connection *conn,
 				conn, MHD_HTTP_OK, blob.data, blob.size,
 				"application/octet-stream",
 				MHD_RESPMEM_PERSISTENT, HP_API_BLOB));
-		} else if (0 == strncmp(method, "POST", 5)) {
+		} else if (HTTP_METHOD_POST == http_method) {
 			// POST /blob/*
 			// NOTE: AHC_POST_DEFER_ERROR is used to response with an error, direct AHC_RETURN will cause a response fail:
 			/* https://libmicrohttpd.gnu.narkive.com/NXKkd49x/mhd-queue-response-failing
@@ -1181,7 +1153,7 @@ static enum MHD_Result ahc(void *cls, struct MHD_Connection *conn,
 			} else if (ctx->id_from_url.h != id_from_url.h ||
 				   ctx->id_from_url.l != id_from_url.l) {
 				LOGD("%s request was initially for another ID!\n",
-				     url);
+				     url_path_str);
 				AHC_RETURN(MHD_NO);
 			}
 
@@ -1202,7 +1174,7 @@ static enum MHD_Result ahc(void *cls, struct MHD_Connection *conn,
 							"Content-Length");
 					if (!content_length_str) {
 						LOGD("%s no content header!\n",
-						     url);
+						     url_path_str);
 						AHC_RETURN(MHD_NO);
 					}
 					size_t content_length = 0;
@@ -1210,7 +1182,7 @@ static enum MHD_Result ahc(void *cls, struct MHD_Connection *conn,
 						    content_length_str,
 						    &content_length)) {
 						LOGD("%s invalid content header!\n",
-						     url);
+						     url_path_str);
 						AHC_RETURN(MHD_NO);
 					}
 
@@ -1222,7 +1194,7 @@ static enum MHD_Result ahc(void *cls, struct MHD_Connection *conn,
 
 					if (is_too_large || is_too_small) {
 						LOGD("%s the blob is %s (%.2f)KiB!\n",
-						     url,
+						     url_path_str,
 						     is_too_large ?
 							     "too large" :
 							     "too small",
@@ -1247,7 +1219,7 @@ static enum MHD_Result ahc(void *cls, struct MHD_Connection *conn,
 				} else if (monotonic_now_s() >=
 					   ctx->upload_deadline) {
 					LOGD("%s connection is too slow, closing it!\n",
-					     url);
+					     url_path_str);
 					AHC_RETURN(MHD_NO);
 				}
 
@@ -1256,7 +1228,7 @@ static enum MHD_Result ahc(void *cls, struct MHD_Connection *conn,
 					if (storage_blob_is_already_taken(
 						    ctx->generated_id)) {
 						LOGD("%s trying to put a duplicate!\n",
-						     url);
+						     url_path_str);
 						AHC_POST_DEFER_ERROR(
 							DEFERRED_ERROR_CODE_DUP);
 					}
@@ -1265,14 +1237,15 @@ static enum MHD_Result ahc(void *cls, struct MHD_Connection *conn,
 						ctx->expected);
 					if (!ctx->post_body.size) {
 						LOGD("%s cannot get the chunk for the blob!\n",
-						     url);
+						     url_path_str);
 						AHC_POST_DEFER_ERROR(
 							DEFERRED_ERROR_CODE_OOM);
 					}
 				}
 				if (ctx->read + incoming > ctx->expected) {
 					LOGD("%s payload overflow: read=%llu incoming=%zu size=%llu\n",
-					     url, (unsigned long long)ctx->read,
+					     url_path_str,
+					     (unsigned long long)ctx->read,
 					     incoming,
 					     (unsigned long long)
 						     ctx->post_body.size);
@@ -1299,7 +1272,8 @@ static enum MHD_Result ahc(void *cls, struct MHD_Connection *conn,
 								.response_msg;
 
 					LOGD("%s sending the error response: %u %s\n",
-					     url, response_code, response_msg);
+					     url_path_str, response_code,
+					     response_msg);
 					AHC_RETURN(send_text(conn,
 							     response_code,
 							     response_msg));
@@ -1307,7 +1281,7 @@ static enum MHD_Result ahc(void *cls, struct MHD_Connection *conn,
 				// incomplete payload
 				if (!ctx->post_body.size ||
 				    ctx->read != ctx->expected) {
-					LOGD("%s bad blob!\n", url);
+					LOGD("%s bad blob!\n", url_path_str);
 					AHC_RETURN(send_text(
 						conn, MHD_HTTP_BAD_REQUEST,
 						"Bad blob"));
@@ -1337,14 +1311,125 @@ static enum MHD_Result ahc(void *cls, struct MHD_Connection *conn,
 					MHD_RESPMEM_MUST_COPY, HP_API_BLOB));
 			}
 		}
+	} else {
+		// NOTE url path is NOT /blob/*
+		if (*upload_data_size) {
+			LOGD("%s requested, but contains body, closing the connection\n",
+			     url_path_str);
+			AHC_RETURN(MHD_NO);
+		} else {
+			LOGD("%s requested…\n", url_path_str);
+		}
+		if (is_get_path_static_asset) {
+#if STATISTICS
+			if (is_html_requested) {
+				switch (url_path) {
+				case URL_PATH_ROOT:
+					statistics.page_root_total += 1;
+					*(&(statistics.lang_en) + language) +=
+						1; // TODO: rewrite to switch
+					break;
+				case URL_PATH_SIMPLE:
+					statistics.page_simple_total += 1;
+					*(&(statistics.lang_en) + language) +=
+						1; // TODO: rewrite to switch
+					break;
+				case URL_PATH_RECEIVE:
+					statistics.page_receive_total += 1;
+					*(&(statistics.lang_en) + language) +=
+						1; // TODO: rewrite to switch
+					break;
+				default:
+					break;
+				}
+			}
+#endif
+			if (URL_PATH_ROOT == url_path) {
+				// NOTE: be careful
+				snprintf(html_uptime_ptr[language],
+					 REPLACE_SIZE, "%-14.1fH",
+					 app_uptime_hours());
+				html_uptime_ptr[language][REPLACE_SIZE - 1] =
+					' ';
+				// NOTE: be careful
+				snprintf(html_version_ptr[language],
+					 REPLACE_SIZE, "%-15.15s",
+					 AD_NIHILUM_VERSION);
+				html_version_ptr[language][REPLACE_SIZE - 1] =
+					' ';
+			}
+			AHC_RETURN(send_response(
+				conn, MHD_HTTP_OK, asset->data, asset->size,
+				asset->content_type, MHD_RESPMEM_PERSISTENT,
+				is_html_requested ? HP_HTML_VIEWER :
+						    HP_STATIC_ASSET));
+		} else if (URL_PATH_STATUS == url_path) {
+			storage_status_t stats = storage_status();
+			size_t blobs_in_use = 0;
+			for (size_t j = 0;
+			     j < sizeof(stats.in_use) / sizeof(stats.in_use[0]);
+			     ++j) {
+				blobs_in_use += stats.in_use[j];
+			}
+
+			char payload[384];
+#if STATISTICS
+			int written = snprintf(
+				payload, sizeof(payload),
+				"{\"uptime_hours\":%.1f,\"total_served\":%u,"
+				"\"blobs_in_use\":%zu,\"connections\":{"
+				"\"total\":%zu,\"unknown\":%zu,"
+				"\"debounced\":%zu},\"pages\":{"
+				"\"/\":%llu,\"/simple\":%llu,\"/receive\":%llu},\"langs\":{"
+				"\"en\":%llu,\"ru\":%llu,\"de\":%llu,\"zh\":%llu,"
+				"\"uk\":%llu,\"es\":%llu,\"hi\":%llu,\"bn\":%llu,"
+				"\"pt\":%llu,\"ja\":%llu,\"ar\":%llu,\"kk\":%llu}}",
+				app_uptime_hours(), statistics.total_served,
+				blobs_in_use, statistics.connections_total,
+				statistics.connections_unknown,
+				statistics.connections_debounced,
+				(unsigned long long)statistics.page_root_total,
+				(unsigned long long)statistics.page_simple_total,
+				(unsigned long long)
+					statistics.page_receive_total,
+				(unsigned long long)statistics.lang_en,
+				(unsigned long long)statistics.lang_ru,
+				(unsigned long long)statistics.lang_de,
+				(unsigned long long)statistics.lang_zh,
+				(unsigned long long)statistics.lang_uk,
+				(unsigned long long)statistics.lang_es,
+				(unsigned long long)statistics.lang_hi,
+				(unsigned long long)statistics.lang_bn,
+				(unsigned long long)statistics.lang_pt,
+				(unsigned long long)statistics.lang_ja,
+				(unsigned long long)statistics.lang_ar,
+				(unsigned long long)statistics.lang_kk);
+#else
+			int written = snprintf(payload, sizeof(payload),
+					       "{\"uptime_hours\":%.1f,"
+					       "\"blobs_in_use\":%zu}",
+					       app_uptime_hours(),
+					       blobs_in_use);
+#endif
+			if (written < 0 || (size_t)written >= sizeof(payload)) {
+				AHC_RETURN(send_text(
+					conn, MHD_HTTP_INTERNAL_SERVER_ERROR,
+					"Status error"));
+			}
+
+			AHC_RETURN(send_response(
+				conn, MHD_HTTP_OK, payload, (size_t)written,
+				"application/json; charset=utf-8",
+				MHD_RESPMEM_MUST_COPY, HP_OTHER));
+		}
 	}
 
 	if (*upload_data_size) {
 		LOGD("%s requested, but not found AND contains body, closing the connection\n",
-		     url);
+		     url_path_str);
 		AHC_RETURN(MHD_NO);
 	}
-	LOGD("path not found %s\n", url);
+	LOGD("path not found %s\n", url_path_str);
 	AHC_RETURN(send_text(conn, MHD_HTTP_NOT_FOUND, "Not Found"));
 #undef AHC_RETURN
 #undef AHC_POST_DEFER_ERROR
