@@ -1545,7 +1545,9 @@ var QRCode;
 			this._htOption.correctLevel);
 		this._oQRCode.addData(sText);
 		this._oQRCode.make();
-		this._el.title = sText;
+		//     NOTE: for the meanings of Ad Nihilum (https://adnihilum.net/)
+		//     we do not set the title
+		// this._el.title = sText;
 		this._oDrawing.draw(this._oQRCode);
 		this.makeImage();
 	};
