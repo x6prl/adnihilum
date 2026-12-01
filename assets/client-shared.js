@@ -527,7 +527,7 @@
 
 	async function copyQrImage() {
 		if (!state.link)
-			return;
+			return Promise.resolve();
 		if (typeof navigator === 'undefined' || !navigator.clipboard ||
 			typeof navigator.clipboard.write !== 'function' ||
 			typeof ClipboardItem !== 'function') {
@@ -535,6 +535,10 @@
 				'Image clipboard is not available in this browser');
 		}
 
+		/*
+		 * NOTE: Firefox for Android fails to copy image
+		 * https://bugzilla.mozilla.org/show_bug.cgi?id=1299578
+		 */
 		const blob = await getQrImageBlob();
 		await navigator.clipboard.write(
 			[new ClipboardItem({ [blob.type]: blob })]);

@@ -66,8 +66,6 @@
 			return shared.i18n('origin_https');
 		if (/^Key length mismatch$|^ID length mismatch$|^Invalid base64 data$/i.test(message))
 			return shared.i18n('generated_invalid');
-		if (/^Image clipboard is not available/i.test(message))
-			return shared.i18n('clipboard_image_unavailable');
 		if (/Failed to fetch|NetworkError|Load failed/i.test(message))
 			return shared.i18n('service_unreachable');
 		if (/POST .* 40[034]\b/i.test(message))
@@ -351,7 +349,10 @@
 		btnCopyLinkInline && btnCopyLinkInline.addEventListener('click', shared.copyLink); // NOTE: because only in client.html
 		if (btnCopyQrImage)
 			btnCopyQrImage.addEventListener('click', () => {
-				void shared.copyQrImage();
+				void shared.copyQrImage().catch((error) => {
+					console.error('Failed to copy QR image:', error);
+					shared.showPopup(shared.i18n('link_created'), shared.i18n('clipboard_image_unavailable'));
+				});
 			});
 
 		textArea.addEventListener('keydown', (event) => {
