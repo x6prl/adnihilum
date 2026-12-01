@@ -58,12 +58,14 @@
 
 	async function tryToReceiveSecret() {
 		const info = shared.parseLocationHash(window.location.hash || '');
+
+		shared.clearLocationHash();
+
 		if (!info) {
 			setViewerText(shared.i18n('open_full_link'), 'info');
 			return;
 		}
 
-		shared.clearLocationHash();
 		shared.clearPendingSecret();
 		shared.lockTextarea(true);
 		setViewerText(shared.i18n('receiving_secret'), 'info');
@@ -76,11 +78,13 @@
 		try {
 			const origin = shared.getOrigin();
 			keyBytes = shared.base64UrlDecode(info.bK);
-			if (keyBytes.length !== shared.KEY_SIZE)
+			if (keyBytes.length !== shared.KEY_SIZE) {
 				throw new Error('Key length mismatch');
+			}
 			const blobIdBytes = shared.base64UrlDecode(info.id);
-			if (!blobIdBytes || blobIdBytes.length !== shared.ID_SIZE)
+			if (!blobIdBytes || blobIdBytes.length !== shared.ID_SIZE) {
 				throw new Error('ID length mismatch');
+			}
 
 			const url = shared.normalizeOrigin(origin) + '/blob/' +
 				shared.bytesToHex(blobIdBytes);
@@ -125,8 +129,9 @@
 				aesKey,
 				ciphertext));
 
-			if (plaintextBytes.length < shared.BLOB_TYPE_SIZE)
+			if (plaintextBytes.length < shared.BLOB_TYPE_SIZE) {
 				throw new Error('Decrypted payload missing type tag');
+			}
 
 			const blobTypeTagValue = (plaintextBytes[0] << 8) |
 				plaintextBytes[1];
@@ -165,8 +170,9 @@
 			}
 
 			const textField = shared.$('text');
-			if (!textField)
+			if (!textField) {
 				return;
+			}
 			setViewerText(shared.decoder.decode(payloadBytes));
 		} catch (err) {
 			console.error(err);
@@ -174,10 +180,8 @@
 			setViewerText(friendlyReceiveError(err), 'error');
 			shared.clearPendingSecret();
 		} finally {
-			if (plaintextBytes)
-				plaintextBytes.fill(0);
-			if (keyBytes)
-				keyBytes.fill(0);
+			plaintextBytes?.fill(0);
+			keyBytes?.fill(0);
 			shared.lockTextarea(false);
 		}
 	}
