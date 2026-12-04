@@ -12,7 +12,6 @@ import re
 import sys
 from pathlib import Path
 
-
 REPO_ROOT = Path(__file__).resolve().parent.parent
 ASSETS_DIR = REPO_ROOT / "assets"
 SEND_HTML_IN = ASSETS_DIR / "client.html"
@@ -54,8 +53,7 @@ def prefer_min_js(stem: str) -> Path:
     min_path = ASSETS_DIR / f"{stem}.min.js"
     src_path = ASSETS_DIR / f"{stem}.js"
     if min_path.is_file() and (
-        not src_path.is_file() or
-        min_path.stat().st_mtime >= src_path.stat().st_mtime
+        not src_path.is_file() or min_path.stat().st_mtime >= src_path.stat().st_mtime
     ):
         return min_path
     return src_path
@@ -93,12 +91,14 @@ def build_page(
             'if (typeof globalThis !== "undefined" && '
             'typeof QRCode !== "undefined") { globalThis.QRCode = QRCode; }'
         )
-    bundle_parts.extend([
-        client_shared.rstrip(),
-        page_script.rstrip(),
-        client.rstrip(),
-        "})();</script>",
-    ])
+    bundle_parts.extend(
+        [
+            client_shared.rstrip(),
+            page_script.rstrip(),
+            client.rstrip(),
+            "})();</script>",
+        ]
+    )
     bundle = "\n".join(bundle_parts)
 
     if include_qr:
@@ -112,36 +112,44 @@ def build_page(
     if include_qr:
         html = html.replace(QR_TAG, "", 1)
 
-    html_out.write_text(html, encoding="utf-8")
+    html_out.write_bytes(html.encode("utf-8"))
     print(f"Wrote {html_out}")
     return html
 
 
 def write_csp_header(html_pages: list[str], output_path: Path) -> None:
-    script_hashes = sorted({
-        hash_block_sha256(match.group(1))
-        for html in html_pages
-        for match in SCRIPT_RE.finditer(html)
-    })
-    style_hashes = sorted({
-        hash_block_sha256(match.group(1))
-        for html in html_pages
-        for match in STYLE_RE.finditer(html)
-    })
+    script_hashes = sorted(
+        {
+            hash_block_sha256(match.group(1))
+            for html in html_pages
+            for match in SCRIPT_RE.finditer(html)
+        }
+    )
+    style_hashes = sorted(
+        {
+            hash_block_sha256(match.group(1))
+            for html in html_pages
+            for match in STYLE_RE.finditer(html)
+        }
+    )
 
     output_path.write_text(
-        "\n".join([
-            "#ifndef ADNIHILUM_CSP_HASHES_H",
-            "#define ADNIHILUM_CSP_HASHES_H",
-            "",
-            '#define ADN_CSP_SCRIPT_HASHES "' +
-            " ".join(f"'{item}'" for item in script_hashes) + '"',
-            '#define ADN_CSP_STYLE_HASHES "' +
-            " ".join(f"'{item}'" for item in style_hashes) + '"',
-            "",
-            "#endif",
-            "",
-        ]),
+        "\n".join(
+            [
+                "#ifndef ADNIHILUM_CSP_HASHES_H",
+                "#define ADNIHILUM_CSP_HASHES_H",
+                "",
+                '#define ADN_CSP_SCRIPT_HASHES "'
+                + " ".join(f"'{item}'" for item in script_hashes)
+                + '"',
+                '#define ADN_CSP_STYLE_HASHES "'
+                + " ".join(f"'{item}'" for item in style_hashes)
+                + '"',
+                "",
+                "#endif",
+                "",
+            ]
+        ),
         encoding="utf-8",
     )
     print(f"Wrote {output_path}")
