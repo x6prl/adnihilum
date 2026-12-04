@@ -165,7 +165,7 @@ cd adnihilum-master
 ### Dependencies
 
 ```bash
-pkg install clang libmicrohttpd openssl-tool
+pkg install clang libmicrohttpd openssl-tool python
 ```
 
 ### Building and Running
