@@ -22,6 +22,307 @@
 	const shared = window.AdNihilumShared;
 	let suppressGeneratedStateReset = false;
 
+	let attachmentState = {
+		file: null,
+		blob: null,
+		mime: null,
+		url: null,
+		generation: 0,
+		status: 'empty'
+	};
+
+	const ATTACHMENT_HEADER_SIZE = 10;
+	const ATTACHMENT_MIME_MAX_SIZE = 255;
+
+	const IMAGE_MAX_EDGE = 1920;
+	const IMAGE_MAX_ATTEMPTS = 5;
+	const IMAGE_QUALITIES = [0.86, 0.74];
+
+	const IMAGE_EXTENSIONS =
+		/\.(avif|bmp|gif|heic|heif|jpe?g|png|tiff?|webp)$/i;
+
+	function maxAttachmentSize(noteSize, mimeSize, hasPassword) {
+		return shared.BLOB_SIZE_MAX -
+			shared.NONCE_SIZE -
+			shared.SALT_SIZE -
+			shared.BLOB_TYPE_SIZE -
+			shared.AES_GCM_TAG_SIZE -
+			(hasPassword ? shared.AES_GCM_TAG_SIZE : 0) -
+			ATTACHMENT_HEADER_SIZE -
+			mimeSize -
+			noteSize;
+	}
+
+	function asciiAt(bytes, offset, value) {
+		if (offset + value.length > bytes.length)
+			return false;
+
+		for (let i = 0; i < value.length; ++i) {
+			if (bytes[offset + i] !== value.charCodeAt(i))
+				return false;
+		}
+
+		return true;
+	}
+
+	async function looksLikeImage(file) {
+		if ((file.type || '').toLowerCase().startsWith('image/') ||
+			IMAGE_EXTENSIONS.test(file.name)) {
+			return true;
+		}
+
+		const bytes = new Uint8Array(
+			await file.slice(0, 512).arrayBuffer()
+		);
+
+		const isJpeg =
+			bytes[0] === 0xff &&
+			bytes[1] === 0xd8 &&
+			bytes[2] === 0xff;
+
+		const isPng =
+			bytes[0] === 0x89 &&
+			asciiAt(bytes, 1, 'PNG\r\n\x1a\n');
+
+		const isGif =
+			asciiAt(bytes, 0, 'GIF87a') ||
+			asciiAt(bytes, 0, 'GIF89a');
+
+		const isBmp = asciiAt(bytes, 0, 'BM');
+
+		const isWebp =
+			asciiAt(bytes, 0, 'RIFF') &&
+			asciiAt(bytes, 8, 'WEBP');
+
+		const isTiff =
+			(bytes[0] === 0x49 && bytes[1] === 0x49 &&
+				bytes[2] === 0x2a && bytes[3] === 0) ||
+			(bytes[0] === 0x4d && bytes[1] === 0x4d &&
+				bytes[2] === 0 && bytes[3] === 0x2a);
+
+		const isIsoImage =
+			asciiAt(bytes, 4, 'ftyp') &&
+			/^(avif|avis|heic|heix|hevc|mif1|msf1)$/.test(
+				new TextDecoder().decode(bytes.subarray(8, 12))
+			);
+
+		return isJpeg || isPng || isGif || isBmp ||
+			isWebp || isTiff || isIsoImage;
+	}
+
+	async function prepareAttachment(file, maxBytes) {
+		const isImage = await looksLikeImage(file);
+
+		if (!isImage) {
+			return {
+				blob: file,
+				mime: file.type || 'application/octet-stream'
+			};
+		}
+
+		let bitmap;
+
+		try {
+			bitmap = await createImageBitmap(file, {
+				imageOrientation: 'from-image'
+			});
+		} catch (error) {
+			throw new Error('Cannot safely decode image');
+		}
+
+		const canvas = document.createElement('canvas');
+		let best = null;
+
+		try {
+			const { width, height } = bitmap;
+
+			if (!width || !height || width * height > 40_000_000)
+				throw new Error('Image dimensions too large');
+
+			let scale = Math.min(
+				1,
+				IMAGE_MAX_EDGE / Math.max(width, height)
+			);
+
+			for (let attempt = 0; attempt < IMAGE_MAX_ATTEMPTS; ++attempt) {
+				const w = Math.max(1, Math.round(width * scale));
+				const h = Math.max(1, Math.round(height * scale));
+
+				canvas.width = w;
+				canvas.height = h;
+
+				const canvas_ctx = canvas.getContext('2d');
+
+				if (!canvas_ctx)
+					throw new Error('Canvas unavailable');
+
+				canvas_ctx.drawImage(bitmap, 0, 0, w, h);
+
+				let smallestSize = Infinity;
+
+				for (const quality of IMAGE_QUALITIES) {
+					const blob = await new Promise((resolve, reject) => {
+						canvas.toBlob(blob => {
+							if (blob)
+								resolve(blob);
+							else
+								reject(new Error('Image encoding failed'));
+						}, 'image/webp', quality);
+					});
+
+					if (blob.type !== 'image/webp')
+						throw new Error('WebP encoding unavailable');
+
+					const result = {
+						blob,
+						mime: 'image/webp',
+						width: w,
+						height: h,
+						quality
+					};
+
+					if (!best || blob.size < best.blob.size)
+						best = result;
+
+					if (blob.size <= maxBytes)
+						return result;
+
+					smallestSize = Math.min(smallestSize, blob.size);
+				}
+
+				if (maxBytes <= 0 || !smallestSize)
+					break;
+
+				scale *= 0.9 * Math.sqrt(maxBytes / smallestSize);
+			}
+
+			if (!best)
+				throw new Error('Image encoding failed');
+
+			return best;
+		} finally {
+			bitmap.close();
+			canvas.width = 0;
+			canvas.height = 0;
+		}
+	}
+
+	async function handleAttachmentFile(file) {
+		const generation = attachmentState.generation + 1;
+
+		if (attachmentState.url)
+			URL.revokeObjectURL(attachmentState.url);
+
+		const preview = shared.$('attachmentPreview');
+		const fileName = shared.$('attachmentFileName');
+		const container = shared.$('attachmentPreviewContainer');
+		const attachmentInfo = shared.$('attachmentInfo');
+
+		if (preview) {
+			preview.removeAttribute('src');
+			preview.hidden = true;
+		}
+
+		if (fileName) {
+			fileName.textContent = '';
+			fileName.hidden = true;
+		}
+
+		if (container)
+			container.hidden = true;
+
+		if (attachmentInfo)
+			attachmentInfo.textContent = '';
+
+		attachmentState = {
+			file,
+			blob: null,
+			mime: null,
+			url: null,
+			generation,
+			status: file ? 'processing' : 'empty'
+		};
+
+		shared.setAttachmentUsage(0, attachmentState.status);
+
+		if (!file)
+			return;
+
+		try {
+			const noteBytes = shared.encoder.encode(
+				shared.$('text')?.value || ''
+			);
+
+			const maxBytes = maxAttachmentSize(
+				noteBytes.length,
+				ATTACHMENT_MIME_MAX_SIZE,
+				!!shared.$('optionalPassword')?.value
+			);
+
+			noteBytes.fill(0);
+
+			const prepared = await prepareAttachment(
+				file,
+				Math.max(0, maxBytes)
+			);
+
+			if (generation !== attachmentState.generation)
+				return;
+
+			const mime = prepared.mime || 'application/octet-stream';
+			const mimeSize = shared.encoder.encode(mime).length;
+
+			if (mimeSize > ATTACHMENT_MIME_MAX_SIZE)
+				throw new Error('MIME type too long');
+
+			attachmentState.blob = prepared.blob;
+			attachmentState.mime = mime;
+			attachmentState.status = 'ready';
+
+			if (mime === 'image/webp') {
+				attachmentInfo.textContent =
+					`WebP · ${prepared.width} × ${prepared.height} · ${prepared.quality * 100}%`;
+				attachmentState.url = URL.createObjectURL(prepared.blob);
+
+				preview.src = attachmentState.url;
+				preview.hidden = false;
+			} else if (fileName) {
+				fileName.textContent = file.name || 'attachment';
+				fileName.hidden = false;
+			}
+
+			if (container)
+				container.hidden = false;
+
+			shared.setAttachmentUsage(
+				ATTACHMENT_HEADER_SIZE + mimeSize + prepared.blob.size,
+				'ready'
+			);
+		} catch (error) {
+			if (generation !== attachmentState.generation)
+				return;
+
+			console.error('Attachment preparation failed:', error);
+
+			attachmentState.status = 'error';
+			shared.setAttachmentUsage(0, 'error');
+		}
+	}
+
+	function selectAttachmentFile(file, sourceInput = null) {
+		const attachmentInput = shared.$('optionalAttachment');
+		const imageInput = shared.$('optionalImage');
+
+		if (attachmentInput && attachmentInput !== sourceInput)
+			attachmentInput.value = '';
+
+		if (imageInput && imageInput !== sourceInput)
+			imageInput.value = '';
+
+		clearGeneratedState();
+		void handleAttachmentFile(file);
+	}
+
 	function setPrimaryButtonLabel(text, stateClass) {
 		const button = shared.$('btnGetLink');
 		const label = shared.$('btnGetLinkLabel');
@@ -54,6 +355,50 @@
 		resetPrimaryButton();
 	}
 
+	function clearAttachmentState() {
+		if (attachmentState.url)
+			URL.revokeObjectURL(attachmentState.url);
+
+		const input = shared.$('optionalAttachment');
+		const inputImage = shared.$('optionalImage');
+		const preview = shared.$('attachmentPreview');
+		const fileName = shared.$('attachmentFileName');
+		const info = shared.$('attachmentInfo');
+		const container = shared.$('attachmentPreviewContainer');
+
+		if (input)
+			input.value = '';
+		if (inputImage)
+			inputImage.value = '';
+
+		if (preview) {
+			preview.removeAttribute('src');
+			preview.hidden = true;
+		}
+
+		if (fileName) {
+			fileName.textContent = '';
+			fileName.hidden = true;
+		}
+
+		if (info)
+			info.textContent = '';
+
+		if (container)
+			container.hidden = true;
+
+		attachmentState = {
+			file: null,
+			blob: null,
+			mime: null,
+			url: null,
+			generation: attachmentState.generation + 1,
+			status: 'empty'
+		};
+
+		shared.setAttachmentUsage(0, 'empty');
+	}
+
 	function friendlySendError(err) {
 		const message = err && err.message ? err.message : String(err || '');
 		if (/^Invalid service origin URL$/i.test(message))
@@ -76,6 +421,8 @@
 			return shared.i18n('rate_limited');
 		if (/POST .* 5\d\d\b/i.test(message))
 			return shared.i18n('server_failed');
+		if (/^Attachment does not fit$/i.test(message))
+			return shared.i18n('attachment_too_large');
 		return shared.i18n('create_secret_failed');
 	}
 
@@ -83,12 +430,12 @@
 		shared.showPopup(shared.i18n('create_link_error'), friendlySendError(err));
 	}
 
-	function setInputsDisabled(disabled) {
-		['btnGetLink', 'btnCopyLink', 'btnCopyLinkInline', 'btnCopyQrImage', 'optionalPassword']
+	function setInputsDisabled(isDisabled) {
+		['btnGetLink', 'btnCopyLink', 'btnCopyLinkInline', 'btnCopyQrImage', 'optionalPassword', 'optionalAttachment', 'optionalImage']
 			.forEach((id) => {
 				const el = shared.$(id);
 				if (el)
-					el.disabled = disabled;
+					el.disabled = isDisabled;
 			});
 	}
 
@@ -156,6 +503,44 @@
 	}
 
 	async function sendSecret() {
+		const textField = shared.$('text');
+		const passwordInput = shared.$('optionalPassword');
+
+		if (!textField || !passwordInput)
+			return;
+
+		const attachmentFile = attachmentState.file;
+
+		if (!textField.value && !attachmentFile) {
+			resetPrimaryButton();
+			textField.focus();
+			shared.showPopup(
+				shared.i18n('nothing_to_send'),
+				shared.i18n('enter_secret')
+			);
+			return;
+		}
+
+		if (attachmentFile) {
+			if (attachmentState.status === 'processing') {
+				shared.showPopup(
+					shared.i18n('create_link_error'),
+					shared.i18n('preparing_attachment')
+				);
+				return;
+			}
+
+			if (attachmentState.status !== 'ready' ||
+				!attachmentState.blob ||
+				!attachmentState.mime) {
+				shared.showPopup(
+					shared.i18n('create_link_error'),
+					shared.i18n('attachment_processing_failed')
+				);
+				return;
+			}
+		}
+
 		shared.clearPendingSecret();
 		shared.lockTextarea(true);
 		setInputsDisabled(true);
@@ -164,30 +549,91 @@
 		let keyBytes = null;
 		let nonce = null;
 		let salt = null;
+
+		let noteBytes = null;
+		let attachmentBytes = null;
+		let mimeBytes = null;
+
 		let payload = null;
 		let taggedPayload = null;
 		let ciphertext = null;
 		let blob = null;
+
 		let passwordValue = null;
 
 		try {
 			const origin = shared.getOrigin();
-			const textField = shared.$('text');
-			const passwordInput = shared.$('optionalPassword');
-			if (!textField || !passwordInput)
-				return;
-
-			if (!textField.value) {
-				resetPrimaryButton();
-				textField.focus();
-				shared.showPopup(shared.i18n('nothing_to_send'),
-					shared.i18n('enter_secret'));
-				return;
-			}
 
 			passwordValue = passwordInput.value;
+
 			const hasPassword = passwordValue.length > 0;
-			payload = shared.encoder.encode(textField.value);
+			const hasAttachment = !!attachmentFile;
+
+			/*
+			 * PAYLOAD
+			 */
+
+			noteBytes = shared.encoder.encode(textField.value);
+
+			if (hasAttachment) {
+				mimeBytes = shared.encoder.encode(attachmentState.mime);
+
+				if (mimeBytes.length > ATTACHMENT_MIME_MAX_SIZE)
+					throw new Error('MIME type too long');
+
+				const maxFileSize = maxAttachmentSize(
+					noteBytes.length,
+					mimeBytes.length,
+					hasPassword
+				);
+
+				if (maxFileSize < 0 ||
+					attachmentState.blob.size > maxFileSize) {
+					throw new Error('Attachment does not fit');
+				}
+
+				attachmentBytes = new Uint8Array(
+					await attachmentState.blob.arrayBuffer()
+				);
+
+				const totalPayloadSize =
+					ATTACHMENT_HEADER_SIZE +
+					mimeBytes.length +
+					noteBytes.length +
+					attachmentBytes.length;
+
+				payload = new Uint8Array(totalPayloadSize);
+
+				const view = new DataView(payload.buffer);
+
+				view.setUint16(0, mimeBytes.length, true);
+				view.setUint32(2, noteBytes.length, true);
+				view.setUint32(6, attachmentBytes.length, true);
+
+				let offset = ATTACHMENT_HEADER_SIZE;
+
+				payload.set(mimeBytes, offset);
+				offset += mimeBytes.length;
+
+				payload.set(noteBytes, offset);
+				offset += noteBytes.length;
+
+				payload.set(attachmentBytes, offset);
+
+				attachmentBytes.fill(0);
+				attachmentBytes = null;
+
+				noteBytes.fill(0);
+				noteBytes = null;
+			} else {
+				payload = noteBytes;
+				noteBytes = null;
+			}
+
+			/*
+			 * KEY GENERATION
+			 */
+
 			keyBytes = crypto.getRandomValues(new Uint8Array(shared.KEY_SIZE));
 			nonce = crypto.getRandomValues(new Uint8Array(shared.NONCE_SIZE));
 			salt = crypto.getRandomValues(new Uint8Array(shared.SALT_SIZE));
@@ -196,6 +642,10 @@
 
 			const keyedIdBase64Url = shared.base64UrlEncode(keyedIdBytes);
 			const aad = shared.encoder.encode('keyedId=' + keyedIdBase64Url);
+
+			/*
+			 * OPTIONAL PASSWORD ENCRYPTION
+			 */
 
 			if (hasPassword) {
 				let passwordKey;
@@ -214,13 +664,28 @@
 				payload = new Uint8Array(wrappedBuffer);
 			}
 
-			const tagBytes = hasPassword ?
-				shared.BLOB_TYPE_PASSWORD :
-				shared.BLOB_TYPE_TEXT;
-			taggedPayload = new Uint8Array(shared.BLOB_TYPE_SIZE +
-				payload.length);
+			/*
+			 * BLOB TYPE TAG
+			 */
+
+			const tagBytes = hasAttachment ?
+				(hasPassword ?
+					shared.BLOB_TYPE_PASSWORD_WITH_ATTACHMENT :
+					shared.BLOB_TYPE_TEXT_WITH_ATTACHMENT) :
+				(hasPassword ?
+					shared.BLOB_TYPE_PASSWORD :
+					shared.BLOB_TYPE_TEXT);
+
+			taggedPayload = new Uint8Array(
+				shared.BLOB_TYPE_SIZE + payload.length
+			);
+
 			taggedPayload.set(tagBytes, 0);
 			taggedPayload.set(payload, shared.BLOB_TYPE_SIZE);
+
+			/*
+			 * OUTER ENCRYPTION
+			 */
 
 			const aesKey = await crypto.subtle.importKey(
 				'raw',
@@ -242,12 +707,16 @@
 			blob.set(nonce, 0);
 			blob.set(salt, nonce.length);
 			blob.set(ciphertext, nonce.length + salt.length);
-			if (blob.length > shared.BLOB_SIZE_MAX - 100) {
+			if (blob.length > shared.BLOB_SIZE_MAX) {
 				resetPrimaryButton();
 				shared.showPopup(shared.i18n('secret_too_large'),
 					shared.i18n('shorten_secret'));
 				return;
 			}
+
+			/*
+			 * UPLOAD
+			 */
 
 			const url = shared.normalizeOrigin(origin) + '/blob/' +
 				shared.bytesToHex(keyedIdBytes);
@@ -303,6 +772,9 @@
 			resetPrimaryButton();
 			showSendError(err);
 		} finally {
+			noteBytes?.fill(0);
+			attachmentBytes?.fill(0);
+			mimeBytes?.fill(0);
 			payload?.fill(0);
 			taggedPayload?.fill(0);
 			ciphertext?.fill(0);
@@ -331,6 +803,9 @@
 		const btnCopyLink = shared.$('btnCopyLink');
 		const btnCopyLinkInline = shared.$('btnCopyLinkInline'); // NOTE: only in client.html
 		const btnCopyQrImage = shared.$('btnCopyQrImage');
+
+		const optionalAttachmentField = shared.$('optionalAttachment');
+		const optionalImageField = shared.$('optionalImage');
 		const optionalPasswordField = shared.$('optionalPassword');
 		const textArea = shared.$('text');
 
@@ -349,13 +824,13 @@
 		btnCopyLinkInline && btnCopyLinkInline.addEventListener('click', shared.copyLink); // NOTE: because only in client.html
 		if (btnCopyQrImage)
 			btnCopyQrImage.addEventListener('click', () => {
-				void shared.copyQrImage().catch((error) => {
+				void shared.copyQrImage().catch(error => {
 					console.error('Failed to copy QR image:', error);
 					shared.showPopup(shared.i18n('link_created'), shared.i18n('clipboard_image_unavailable'));
 				});
 			});
 
-		textArea.addEventListener('keydown', (event) => {
+		textArea.addEventListener('keydown', event => {
 			const modifierPressed = shared.isMacLike ? event.metaKey : event.ctrlKey;
 			if (event.key === 'Enter' && modifierPressed) {
 				if (!event.repeat)
@@ -364,14 +839,79 @@
 			}
 		});
 
-		optionalPasswordField.addEventListener('keydown', (event) => {
-			const modifierPressed = shared.isMacLike ? event.metaKey : event.ctrlKey;
+		textArea.addEventListener('paste', event => {
+			const clipboard = event.clipboardData;
+
+			if (!clipboard)
+				return;
+
+			let file = null;
+
+			for (const item of clipboard.items) {
+				if (item.kind !== 'file')
+					continue;
+				file = item.getAsFile();
+				if (file)
+					break;
+			}
+
+			file ||= clipboard.files?.[0] || null;
+
+			if (!file)
+				return;
+
+			event.preventDefault();
+
+			const pastedText = clipboard.getData('text/plain');
+
+			if (pastedText) {
+				textArea.setRangeText(
+					pastedText,
+					textArea.selectionStart,
+					textArea.selectionEnd,
+					'end'
+				);
+
+				textArea.dispatchEvent(new Event('input', { bubbles: true }));
+			}
+
+			selectAttachmentFile(file);
+		});
+
+		[optionalAttachmentField, optionalImageField].forEach(input => {
+			input?.addEventListener('click', () => {
+				input.value = '';
+			});
+		});
+
+		if (optionalAttachmentField) {
+			optionalAttachmentField.addEventListener('change', () => {
+				selectAttachmentFile(
+					optionalAttachmentField.files?.[0] || null,
+					optionalAttachmentField
+				);
+			});
+		}
+
+		if (optionalImageField) {
+			optionalImageField.addEventListener('change', () => {
+				selectAttachmentFile(
+					optionalImageField.files?.[0] || null,
+					optionalImageField
+				);
+			});
+		}
+		optionalPasswordField.addEventListener('keydown', event => {
+			const modifierPressed = shared.isMacLike ?
+				event.metaKey : event.ctrlKey;
 			if (event.key === 'Enter' && modifierPressed) {
 				if (!event.repeat)
 					void sendSecret();
 				event.preventDefault();
 			}
 		});
+
+		shared.setPageScrubber(clearAttachmentState);
 
 		textArea.addEventListener('input', clearGeneratedState);
 		optionalPasswordField.addEventListener('input', clearGeneratedState);

@@ -17,7 +17,7 @@
 </head>
 
 <body
-    data-i18n='{"action_needed":"@action_needed@","too_large":"@too_large@","very_close_limit":"@very_close_limit@","approaching_limit":"@approaching_limit@","create_link_error":"@create_link_error@","invalid_service_url":"@invalid_service_url@","origin_credentials":"@origin_credentials@","origin_path":"@origin_path@","origin_https":"@origin_https@","generated_invalid":"@generated_invalid@","clipboard_image_unavailable":"@clipboard_image_unavailable@","clipboard_text_unavailable":"@clipboard_text_unavailable@","service_unreachable":"@service_unreachable@","server_refused":"@server_refused@","server_busy":"@server_busy@","rate_limited":"@rate_limited@","server_failed":"@server_failed@","create_secret_failed":"@create_secret_failed@","creating_link":"@creating_link@","nothing_to_send":"@nothing_to_send@","enter_secret":"@enter_secret@","secret_too_large":"@secret_too_large@","shorten_secret":"@shorten_secret@","link_copied":"@link_copied@","link_ready":"@link_ready@","link_created":"@link_created@","broken_link":"@broken_link@","secret_unavailable":"@secret_unavailable@","secret_damaged":"@secret_damaged@","secret_prepare_failed":"@secret_prepare_failed@","open_secret_failed":"@open_secret_failed@","open_full_link":"@open_full_link@","receiving_secret":"@receiving_secret@","no_pending_secret":"@no_pending_secret@","wrong_password":"@wrong_password@","copied":"@copied@","copy_failed":"@copy_failed@"}'>
+    data-i18n='{"action_needed":"@action_needed@","too_large":"@too_large@","very_close_limit":"@very_close_limit@","approaching_limit":"@approaching_limit@","create_link_error":"@create_link_error@","invalid_service_url":"@invalid_service_url@","origin_credentials":"@origin_credentials@","origin_path":"@origin_path@","origin_https":"@origin_https@","generated_invalid":"@generated_invalid@","clipboard_image_unavailable":"@clipboard_image_unavailable@","clipboard_text_unavailable":"@clipboard_text_unavailable@","service_unreachable":"@service_unreachable@","server_refused":"@server_refused@","server_busy":"@server_busy@","rate_limited":"@rate_limited@","server_failed":"@server_failed@","create_secret_failed":"@create_secret_failed@","creating_link":"@creating_link@","nothing_to_send":"@nothing_to_send@","enter_secret":"@enter_secret@","secret_too_large":"@secret_too_large@","shorten_secret":"@shorten_secret@","link_copied":"@link_copied@","link_ready":"@link_ready@","link_created":"@link_created@","broken_link":"@broken_link@","secret_unavailable":"@secret_unavailable@","secret_damaged":"@secret_damaged@","secret_prepare_failed":"@secret_prepare_failed@","open_secret_failed":"@open_secret_failed@","open_full_link":"@open_full_link@","receiving_secret":"@receiving_secret@","no_pending_secret":"@no_pending_secret@","wrong_password":"@wrong_password@","copied":"@copied@","copy_failed":"@copy_failed@","preparing_attachment":"@preparing_attachment@","attachment_ready":"@attachment_ready@","attachment_too_large":"@attachment_too_large@","attachment_processing_failed":"@attachment_processing_failed@"}'>
     <main class="app">
         <header class="topbar">
             <a class="brand" href="/">
@@ -38,8 +38,33 @@
                 data-placeholder-mobile="@message_placeholder_mobile@"
                 placeholder="@message_placeholder_desktop@"></textarea>
 
-            <input id="optionalPassword" tabindex="2" type="password" autocomplete="new-password" spellcheck="false"
-                placeholder="@password_optional@">
+            <div class="password-attachment-row">
+                <input id="optionalPassword" tabindex="2" type="password" autocomplete="new-password" spellcheck="false"
+                    placeholder="@password_optional@">
+
+                <div class="attachment-control" id="attachmentControl">
+                    <div class="attachment-row">
+                        <label class="secondary-btn attachment-pick" for="optionalAttachment">@attachment_file@</label>
+                        <input id="optionalAttachment" class="visually-hidden" tabindex="4" type="file">
+
+                        <label class="secondary-btn attachment-pick attachment-image-pick"
+                            for="optionalImage">@attachment_gallery@</label>
+                        <input id="optionalImage" class="visually-hidden" tabindex="5" type="file" accept="image/*">
+
+                        <span class="attachment-label">@attachment_add@</span>
+                    </div>
+
+                    <div id="attachmentPreviewContainer" class="attachment-preview" hidden>
+                        <img id="attachmentPreview" alt="" hidden>
+                        <small id="attachmentInfo"></small>
+                        <span id="attachmentFileName" hidden></span>
+                    </div>
+
+                    <p id="attachmentIndicator" class="attachment-status" role="status" aria-live="polite" hidden>
+                        <span id="attachmentLabel"></span>
+                    </p>
+                </div>
+            </div>
 
             <div class="share-row">
                 <div class="actions">

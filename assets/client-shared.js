@@ -30,11 +30,16 @@
 	const SALT_SIZE = 16;
 	const ID_SIZE = 16;
 	const KEYED_ID_SIZE = ID_SIZE; // keyed blob id size
+	const AES_GCM_TAG_SIZE = 16;
 	const BLOB_TYPE_SIZE = 2;
 	const BLOB_TYPE_TEXT = new Uint8Array([0x13, 0x37]);
 	const BLOB_TYPE_PASSWORD = new Uint8Array([0x73, 0x37]);
+	const BLOB_TYPE_TEXT_WITH_ATTACHMENT = new Uint8Array([0x23, 0x37]);
+	const BLOB_TYPE_PASSWORD_WITH_ATTACHMENT = new Uint8Array([0x83, 0x37]);
 	const BLOB_TYPE_TEXT_VALUE = 0x1337;
 	const BLOB_TYPE_PASSWORD_VALUE = 0x7337;
+	const BLOB_TYPE_TEXT_WITH_ATTACHMENT_VALUE = 0x2337;
+	const BLOB_TYPE_PASSWORD_WITH_ATTACHMENT_VALUE = 0x8337;
 	const BLOB_SIZE_MAX = 128 * 1024;
 	const PBKDF2_ITERATIONS = 800000;
 	const PBKDF2_HASH = 'SHA-256';
@@ -53,6 +58,21 @@
 		originalReadonly: null,
 	};
 	let qrInstance = null;
+
+	let attachmentPayloadSize = 0;
+	let attachmentStatus = 'empty';
+	let updateCount = () => { };
+	function setAttachmentUsage(size = 0, status = 'empty') {
+		// 10B header + MIME + file
+		attachmentPayloadSize = size;
+		attachmentStatus = status;
+		updateCount();
+	}
+
+	let pageScrubber = null;
+	function setPageScrubber(callback) {
+		pageScrubber = callback;
+	}
 
 	// Initialize i18n translations from data-i18n attribute
 	let i18nData = {};
@@ -169,6 +189,7 @@
 		setLink(null, null, null);
 		setDecryptionCardVisible(false);
 		clearPendingSecret();
+		pageScrubber?.();
 	}
 
 	function bindSensitiveUiScrubbing() {
@@ -577,7 +598,6 @@
 				const byteEncoder = typeof TextEncoder === 'function' ?
 					new TextEncoder() :
 					null;
-				const maxBytes = BLOB_SIZE_MAX - 100;
 
 				indicator.classList.add('limit-indicator');
 				indicator.hidden = true;
@@ -589,17 +609,28 @@
 				indicator.appendChild(label);
 				textarea.parentNode.appendChild(indicator);
 
-				const updateCount = () => {
+				updateCount = () => {
 					const value = textarea.value || '';
-					const sizeBytes =
-						byteEncoder ? byteEncoder.encode(value)
-							.length :
-							value.length;
-					const usageRatio =
-						maxBytes ? sizeBytes / maxBytes : 0;
+					const textBytes = byteEncoder ?
+						byteEncoder.encode(value).length : value.length;
+
+					const hasPassword =
+						!!document.getElementById('optionalPassword')?.value;
+
+					const sizeBytes = textBytes +
+						attachmentPayloadSize +
+						NONCE_SIZE +
+						SALT_SIZE +
+						BLOB_TYPE_SIZE +
+						AES_GCM_TAG_SIZE * (hasPassword ? 2 : 1);
+
+					const usageRatio = sizeBytes / BLOB_SIZE_MAX;
 
 					indicator.classList.remove('warning', 'danger');
-					if (!value || usageRatio < 0.8) {
+					if ((!value && attachmentStatus === 'empty') ||
+						(!attachmentPayloadSize && usageRatio < 0.8 &&
+							attachmentStatus !== 'processing' &&
+							attachmentStatus !== 'error')) {
 						indicator.hidden = true;
 						fill.style.width = '0%';
 						label.textContent = '';
@@ -615,22 +646,39 @@
 									100))) +
 						'%';
 
+					if (attachmentStatus === 'processing' ||
+						attachmentStatus === 'error') {
+						indicator.hidden = false;
+						label.textContent = i18n(
+							attachmentStatus === 'processing' ?
+								'preparing_attachment' :
+								'attachment_processing_failed'
+						);
+						fill.style.width = '0%';
+						return;
+					}
+
 					if (usageRatio >= 1) {
 						indicator.classList.add('danger');
 						label.textContent =
-							i18n('too_large');
+							i18n('too_large') + " (>120KiB)";
 					} else if (usageRatio > 0.9) {
 						indicator.classList.add('danger');
 						label.textContent =
 							i18n('very_close_limit');
-					} else {
+					} else if (usageRatio >= 0.8) {
 						indicator.classList.add('warning');
-						label.textContent =
-							i18n('approaching_limit');
+						label.textContent = i18n('approaching_limit');
+					} else {
+						label.textContent = attachmentPayloadSize ?
+							i18n('attachment_ready') : '';
 					}
 				};
 
 				textarea.addEventListener('input', updateCount);
+				document.getElementById('optionalPassword')?.addEventListener(
+					'input', updateCount
+				);
 				updateCount();
 			}
 		});
@@ -646,11 +694,16 @@
 		NONCE_SIZE,
 		SALT_SIZE,
 		ID_SIZE,
+		AES_GCM_TAG_SIZE,
 		BLOB_TYPE_SIZE,
 		BLOB_TYPE_TEXT,
 		BLOB_TYPE_PASSWORD,
+		BLOB_TYPE_TEXT_WITH_ATTACHMENT,
+		BLOB_TYPE_PASSWORD_WITH_ATTACHMENT,
 		BLOB_TYPE_TEXT_VALUE,
 		BLOB_TYPE_PASSWORD_VALUE,
+		BLOB_TYPE_TEXT_WITH_ATTACHMENT_VALUE,
+		BLOB_TYPE_PASSWORD_WITH_ATTACHMENT_VALUE,
 		BLOB_SIZE_MAX,
 		isMacLike,
 		state,
@@ -659,6 +712,8 @@
 		clearPendingSecret,
 		scrubSensitiveUi,
 		setDecryptionCardVisible,
+		setAttachmentUsage,
+		setPageScrubber,
 		lockTextarea,
 		cloneBytes,
 		bytesToHex,

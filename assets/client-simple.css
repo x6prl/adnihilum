@@ -272,6 +272,111 @@ textarea.textarea-locked {
     justify-self: end;
 }
 
+.password-attachment-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+}
+
+.password-attachment-row > input {
+    flex: 1 1 0;
+    min-width: 0;
+}
+
+.attachment-control {
+    display: grid;
+    flex: 0 1 24rem;
+    align-items: center;
+    min-width: 0;
+    gap: 8px;
+}
+
+.attachment-row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    min-width: 0;
+}
+
+.attachment-label {
+    color: var(--muted);
+    font-size: 0.85rem;
+    font-weight: 600;
+}
+
+.attachment-pick {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 36px;
+    padding: 0 12px;
+    font-size: 0.85rem;
+    font-weight: 600;
+    background: var(--panel);
+}
+
+.attachment-image-pick {
+    display: none;
+}
+
+.visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+}
+
+.attachment-preview {
+    display: grid;
+    justify-items: start;
+    gap: 6px;
+    min-width: 0;
+}
+
+.attachment-preview img {
+    display: block;
+    max-width: min(100%, 560px);
+    max-height: 280px;
+    width: auto;
+    height: auto;
+    object-fit: contain;
+    border-radius: 10px;
+}
+
+.attachment-preview small,
+.attachment-preview span {
+    color: var(--muted);
+    font-size: 0.82rem;
+    overflow-wrap: anywhere;
+}
+
+.attachment-status {
+    margin: 0;
+    color: var(--success);
+    font-size: 0.85rem;
+    font-weight: 700;
+}
+
+.attachment-status.danger {
+    color: var(--danger);
+}
+
+.attachment-preview[hidden],
+.attachment-preview img[hidden],
+.attachment-preview span[hidden] {
+    display: none;
+}
+
+@media (max-width: 680px) and (pointer: coarse) {
+    .attachment-image-pick {
+        display: inline-flex;
+    }
+}
+
 @media (max-width: 680px) {
     .app {
         min-height: 100dvh;
@@ -284,6 +389,7 @@ textarea.textarea-locked {
 
     .composer {
         gap: 8px;
+        grid-template-rows: minmax(0, 1fr) auto auto;
     }
 
     .share-row,
@@ -295,6 +401,72 @@ textarea.textarea-locked {
     .secondary-btn,
     .actions .primary-btn {
         width: 100%;
+    }
+
+    .password-attachment-row {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        gap: 8px;
+    }
+
+    .attachment-control {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        align-items: center;
+        gap: 6px 8px;
+        width: 100%;
+    }
+
+    .attachment-row {
+        grid-column: 1;
+        grid-row: 1;
+        flex-wrap: nowrap;
+        gap: 6px;
+    }
+
+    .attachment-label {
+        max-width: 5rem;
+        font-size: 0.75rem;
+        line-height: 1.15;
+    }
+
+    .attachment-pick {
+        min-height: 34px;
+        padding: 0 8px;
+        font-size: 0.78rem;
+        white-space: nowrap;
+    }
+
+    .attachment-image-pick {
+        display: inline-flex;
+    }
+
+    .attachment-preview {
+        grid-column: 2;
+        grid-row: 1;
+        width: 52px;
+        gap: 2px;
+    }
+
+    .attachment-preview img {
+        max-width: 48px;
+        max-height: 48px;
+    }
+
+    .attachment-preview small {
+        display: none;
+    }
+
+    .attachment-preview span {
+        width: 52px;
+        overflow: hidden;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+    }
+
+    .attachment-status {
+        grid-column: 1 / -1;
+        grid-row: 2;
     }
 
     textarea {
@@ -317,3 +489,4 @@ textarea.textarea-locked {
         font-size: 0.82rem;
     }
 }
+

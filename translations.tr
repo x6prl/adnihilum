@@ -1565,3 +1565,115 @@ pt: Falha ao copiar
 ja: コピーに失敗しました
 ar: فشل النسخ
 kk: Көшіру сәтсіз аяқталды
+
+@attachment_add
+en: Attachment (optional)
+ru: Вложение (необязательно)
+de: Anhang (optional)
+zh: 附件（可选）
+uk: Вкладення (необов’язково）
+es: Archivo adjunto (opcional)
+hi: अटैचमेंट (वैकल्पिक)
+bn: সংযুক্তি (ঐচ্ছিক)
+pt: Anexo (opcional)
+ja: 添付ファイル（任意）
+ar: مرفق (اختياري)
+kk: Тіркеме (міндетті емес)
+
+@attachment_file
+en: File
+ru: Файл
+de: Datei
+zh: 文件
+uk: Файл
+es: Archivo
+hi: फ़ाइल
+bn: ফাইল
+pt: Arquivo
+ja: ファイル
+ar: ملف
+kk: Файл
+
+@attachment_gallery
+en: Gallery
+ru: Галерея
+de: Galerie
+zh: 相册
+uk: Галерея
+es: Galería
+hi: गैलरी
+bn: গ্যালারি
+pt: Galeria
+ja: ギャラリー
+ar: المعرض
+kk: Галерея
+
+@attachment_ready
+en: Ready to send
+ru: Готово к отправке
+de: Bereit zum Senden
+zh: 可以发送
+uk: Готово до надсилання
+es: Listo para enviar
+hi: भेजने के लिए तैयार
+bn: পাঠানোর জন্য প্রস্তুত
+pt: Pronto para enviar
+ja: 送信する準備ができました
+ar: جاهز للإرسال
+kk: Жіберуге дайын
+
+@attachment_too_large
+en: Message and attachment exceed the size limit
+ru: Сообщение и вложение превышают допустимый размер
+de: Nachricht und Anhang überschreiten die Größenbegrenzung
+zh: 消息和附件超过大小限制
+uk: Повідомлення та вкладення перевищують допустимий розмір
+es: El mensaje y el archivo adjunto superan el límite
+hi: संदेश और अटैचमेंट आकार सीमा से अधिक हैं
+bn: বার্তা ও সংযুক্তি আকারের সীমা ছাড়িয়ে গেছে
+pt: A mensagem e o anexo excedem o limite de tamanho
+ja: メッセージと添付ファイルがサイズ制限を超えています
+ar: الرسالة والمرفق يتجاوزان حد الحجم
+kk: Хабарлама мен тіркеме өлшем шегінен асып кетті
+
+@attachment_processing_failed
+en: Could not prepare this attachment
+ru: Не удалось обработать вложение
+de: Der Anhang konnte nicht vorbereitet werden
+zh: 无法处理此附件
+uk: Не вдалося обробити вкладення
+es: No se pudo preparar este archivo adjunto
+hi: इस अटैचमेंट को तैयार नहीं किया जा सका
+bn: এই সংযুক্তিটি প্রস্তুত করা যায়নি
+pt: Não foi possível preparar este anexo
+ja: この添付ファイルを準備できませんでした
+ar: تعذّر تجهيز هذا المرفق
+kk: Бұл тіркемені дайындау мүмкін болмады
+
+@download_attachment
+en: Download attachment
+ru: Скачать вложение
+de: Anhang herunterladen
+zh: 下载附件
+uk: Завантажити вкладення
+es: Descargar archivo adjunto
+hi: अटैचमेंट डाउनलोड करें
+bn: সংযুক্তি ডাউনলোড করুন
+pt: Baixar anexo
+ja: 添付ファイルをダウンロード
+ar: تنزيل المرفق
+kk: Тіркемені жүктеп алу
+
+@preparing_attachment
+en: Preparing attachment…
+ru: Подготовка вложения…
+de: Anhang wird vorbereitet…
+zh: 正在准备附件…
+uk: Підготовка вкладення…
+es: Preparando archivo adjunto…
+hi: अटैचमेंट तैयार किया जा रहा है…
+bn: সংযুক্তি প্রস্তুত করা হচ্ছে…
+pt: Preparando anexo…
+ja: 添付ファイルを準備しています…
+ar: جارٍ تجهيز المرفق…
+kk: Тіркеме дайындалуда…

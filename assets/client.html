@@ -17,7 +17,7 @@
 </head>
 
 <body class="page page-send"
-    data-i18n='{"action_needed":"@action_needed@","too_large":"@too_large@","very_close_limit":"@very_close_limit@","approaching_limit":"@approaching_limit@","create_link_error":"@create_link_error@","invalid_service_url":"@invalid_service_url@","origin_credentials":"@origin_credentials@","origin_path":"@origin_path@","origin_https":"@origin_https@","generated_invalid":"@generated_invalid@","clipboard_image_unavailable":"@clipboard_image_unavailable@","clipboard_text_unavailable":"@clipboard_text_unavailable@","service_unreachable":"@service_unreachable@","server_refused":"@server_refused@","server_busy":"@server_busy@","rate_limited":"@rate_limited@","server_failed":"@server_failed@","create_secret_failed":"@create_secret_failed@","creating_link":"@creating_link@","nothing_to_send":"@nothing_to_send@","enter_secret":"@enter_secret@","secret_too_large":"@secret_too_large@","shorten_secret":"@shorten_secret@","link_copied":"@link_copied@","link_ready":"@link_ready@","link_created":"@link_created@","broken_link":"@broken_link@","secret_unavailable":"@secret_unavailable@","secret_damaged":"@secret_damaged@","secret_prepare_failed":"@secret_prepare_failed@","open_secret_failed":"@open_secret_failed@","open_full_link":"@open_full_link@","receiving_secret":"@receiving_secret@","no_pending_secret":"@no_pending_secret@","wrong_password":"@wrong_password@","copied":"@copied@","copy_failed":"@copy_failed@"}'>
+    data-i18n='{"action_needed":"@action_needed@","too_large":"@too_large@","very_close_limit":"@very_close_limit@","approaching_limit":"@approaching_limit@","create_link_error":"@create_link_error@","invalid_service_url":"@invalid_service_url@","origin_credentials":"@origin_credentials@","origin_path":"@origin_path@","origin_https":"@origin_https@","generated_invalid":"@generated_invalid@","clipboard_image_unavailable":"@clipboard_image_unavailable@","clipboard_text_unavailable":"@clipboard_text_unavailable@","service_unreachable":"@service_unreachable@","server_refused":"@server_refused@","server_busy":"@server_busy@","rate_limited":"@rate_limited@","server_failed":"@server_failed@","create_secret_failed":"@create_secret_failed@","creating_link":"@creating_link@","nothing_to_send":"@nothing_to_send@","enter_secret":"@enter_secret@","secret_too_large":"@secret_too_large@","shorten_secret":"@shorten_secret@","link_copied":"@link_copied@","link_ready":"@link_ready@","link_created":"@link_created@","broken_link":"@broken_link@","secret_unavailable":"@secret_unavailable@","secret_damaged":"@secret_damaged@","secret_prepare_failed":"@secret_prepare_failed@","open_secret_failed":"@open_secret_failed@","open_full_link":"@open_full_link@","no_pending_secret":"@no_pending_secret@","wrong_password":"@wrong_password@","copied":"@copied@","copy_failed":"@copy_failed@","preparing_attachment":"@preparing_attachment@","attachment_ready":"@attachment_ready@","attachment_too_large":"@attachment_too_large@","attachment_processing_failed":"@attachment_processing_failed@"}'>
     <div class="page-shell">
         <header class="topbar">
             <a class="brand" href="/">
@@ -58,17 +58,31 @@
                         placeholder="@message_placeholder_desktop@"></textarea>
                 </div>
 
-                <div class="field-grid">
-                    <div class="field-group">
-                        <label for="optionalPassword">@password_optional@</label>
-                        <input id="optionalPassword" tabindex="2" type="password" autocomplete="new-password"
-                            spellcheck="false" placeholder="@password_placeholder@">
-                        <p class="field-note">@password_note@</p>
-                    </div>
+                <div class="attachment-row">
+                    <span class="attachment-label">@attachment_add@</span>
+                    <label class="attachment-pick" for="optionalAttachment">@attachment_file@</label>
+                    <input id="optionalAttachment" class="visually-hidden" type="file">
+                    <label class="attachment-pick attachment-image-pick"
+                        for="optionalImage">@attachment_gallery@</label>
+                    <input id="optionalImage" class="visually-hidden" type="file" accept="image/*">
+                </div>
+
+                <div id="attachmentPreviewContainer" class="attachment-preview" hidden>
+                    <img id="attachmentPreview" alt="" hidden>
+                    <small id="attachmentInfo"></small>
+                    <span id="attachmentFileName" hidden></span>
+                </div>
+
+                <div class="field-group">
+                    <label for="optionalPassword">@password_optional@</label>
+                    <!-- password is __second__ -->
+                    <input id="optionalPassword" tabindex="2" type="password" autocomplete="new-password"
+                        spellcheck="false" placeholder="@password_placeholder@">
+                    <p class="field-note">@password_note@</p>
                 </div>
 
                 <div class="action-row">
-                    <button class="primary-btn" id="btnGetLink" tabindex="3" type="button">
+                    <button class="primary-btn" id="btnGetLink" tabindex="4" type="button">
                         <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
                             <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
                         </svg>

@@ -41,7 +41,7 @@
 			return shared.i18n('broken_link');
 		if (/GET .* (404|410)\b/i.test(message))
 			return shared.i18n('secret_unavailable');
-		if (/Blob is too small|Unsupported blob type|Decrypted payload missing type tag/i.test(message))
+		if (/Blob is too small|Unsupported blob type|Decrypted payload missing type tag|Invalid attachment payload/i.test(message))
 			return shared.i18n('secret_damaged');
 		if (/Failed to prepare password protected payload/i.test(message))
 			return shared.i18n('secret_prepare_failed');
@@ -56,7 +56,130 @@
 		copyBtn.disabled = !textField.textContent;
 	}
 
+	let receivedAttachmentUrl = null;
+
+	const ATTACHMENT_HEADER_SIZE = 10;
+	const ATTACHMENT_MIME_MAX_SIZE = 255;
+
+	function clearReceivedAttachment() {
+		if (receivedAttachmentUrl) {
+			URL.revokeObjectURL(receivedAttachmentUrl);
+			receivedAttachmentUrl = null;
+		}
+
+		const container = shared.$('receivedAttachment');
+		const image = shared.$('receivedAttachmentImage');
+		const link = shared.$('receivedAttachmentLink');
+
+		if (image) {
+			image.removeAttribute('src');
+			image.hidden = true;
+		}
+
+		if (link) {
+			link.removeAttribute('href');
+			link.hidden = true;
+		}
+
+		if (container)
+			container.hidden = true;
+	}
+
+	function parseAttachmentPayload(bytes) {
+		if (bytes.length < ATTACHMENT_HEADER_SIZE)
+			throw new Error('Invalid attachment payload');
+
+		const view = new DataView(
+			bytes.buffer,
+			bytes.byteOffset,
+			bytes.byteLength
+		);
+
+		const mimeSize = view.getUint16(0, true);
+		const noteSize = view.getUint32(2, true);
+		const attachmentSize = view.getUint32(6, true);
+
+		if (mimeSize > ATTACHMENT_MIME_MAX_SIZE)
+			throw new Error('Invalid attachment payload');
+
+		const mimeOffset = ATTACHMENT_HEADER_SIZE;
+		const noteOffset = mimeOffset + mimeSize;
+		const attachmentOffset = noteOffset + noteSize;
+
+		if (attachmentOffset > bytes.length ||
+			attachmentSize !== bytes.length - attachmentOffset) {
+			throw new Error('Invalid attachment payload');
+		}
+
+		let mime = shared.decoder.decode(
+			bytes.subarray(mimeOffset, noteOffset)
+		);
+
+		if (!/^[a-z0-9!#$&^_.+-]+\/[a-z0-9!#$&^_.+-]+$/i.test(mime))
+			mime = 'application/octet-stream';
+
+		return {
+			mime,
+			noteBytes: bytes.subarray(noteOffset, attachmentOffset),
+			attachmentBytes: bytes.subarray(attachmentOffset)
+		};
+	}
+
+	function showReceivedAttachment(mime, bytes) {
+		const container = shared.$('receivedAttachment');
+		const image = shared.$('receivedAttachmentImage');
+		const link = shared.$('receivedAttachmentLink');
+
+		if (!container || !link)
+			throw new Error('Attachment display unavailable');
+
+		const blob = new Blob([bytes], { type: mime });
+
+		receivedAttachmentUrl = URL.createObjectURL(blob);
+
+		link.href = receivedAttachmentUrl;
+		link.download = mime === 'image/webp' ?
+			'attachment.webp' : 'attachment';
+
+		link.textContent = shared.i18n('download_attachment');
+		link.hidden = false;
+
+		// Images sent by the sender are always sanitized WebP.
+		// Do not render arbitrary attachment MIME types as images.
+		if (mime === 'image/webp' && image) {
+			image.src = receivedAttachmentUrl;
+			image.alt = '';
+			image.hidden = false;
+		}
+
+		container.hidden = false;
+	}
+
+	function renderDecryptedPayload(blobTypeTagValue, payloadBytes) {
+		const hasAttachment =
+			blobTypeTagValue ===
+			shared.BLOB_TYPE_TEXT_WITH_ATTACHMENT_VALUE ||
+			blobTypeTagValue ===
+			shared.BLOB_TYPE_PASSWORD_WITH_ATTACHMENT_VALUE;
+
+		if (!hasAttachment) {
+			shared.$('receivedNote').hidden = !payloadBytes.length;
+			setViewerText(shared.decoder.decode(payloadBytes));
+			clearReceivedAttachment();
+			return;
+		}
+
+		const parsed = parseAttachmentPayload(payloadBytes);
+		const note = shared.decoder.decode(parsed.noteBytes);
+		shared.$('receivedNote').hidden = !note;
+		setViewerText(note);
+
+		showReceivedAttachment(parsed.mime, parsed.attachmentBytes);
+	}
+
 	async function tryToReceiveSecret() {
+		clearReceivedAttachment();
+
 		const info = shared.parseLocationHash(window.location.hash || '');
 
 		shared.clearLocationHash();
@@ -135,10 +258,21 @@
 
 			const blobTypeTagValue = (plaintextBytes[0] << 8) |
 				plaintextBytes[1];
-			const passwordProtected = blobTypeTagValue ===
-				shared.BLOB_TYPE_PASSWORD_VALUE;
-			if (!passwordProtected &&
-				blobTypeTagValue !== shared.BLOB_TYPE_TEXT_VALUE) {
+
+			const passwordProtected =
+				blobTypeTagValue === shared.BLOB_TYPE_PASSWORD_VALUE ||
+				blobTypeTagValue ===
+				shared.BLOB_TYPE_PASSWORD_WITH_ATTACHMENT_VALUE;
+
+			const supportedType =
+				blobTypeTagValue === shared.BLOB_TYPE_TEXT_VALUE ||
+				blobTypeTagValue === shared.BLOB_TYPE_PASSWORD_VALUE ||
+				blobTypeTagValue ===
+				shared.BLOB_TYPE_TEXT_WITH_ATTACHMENT_VALUE ||
+				blobTypeTagValue ===
+				shared.BLOB_TYPE_PASSWORD_WITH_ATTACHMENT_VALUE;
+
+			if (!supportedType) {
 				throw new Error('Unsupported blob type');
 			}
 
@@ -156,6 +290,7 @@
 					nonce: nonceCopy,
 					salt: saltCopy,
 					ciphertext: ciphertextCopy,
+					blobTypeTagValue: blobTypeTagValue
 				};
 				plaintextBytes.fill(0);
 				plaintextBytes = null;
@@ -166,14 +301,10 @@
 					passwordField.value = '';
 					passwordField.focus();
 				}
-				return;
-			}
 
-			const textField = shared.$('text');
-			if (!textField) {
 				return;
 			}
-			setViewerText(shared.decoder.decode(payloadBytes));
+			renderDecryptedPayload(blobTypeTagValue, payloadBytes);
 		} catch (err) {
 			console.error(err);
 			shared.setDecryptionCardVisible(false);
@@ -220,12 +351,12 @@
 				},
 				passwordKey,
 				pending.ciphertext));
-			const textField = shared.$('text');
-			if (!textField)
-				return;
 
-			setViewerText(shared.decoder.decode(plaintextBytes));
-			passwordField.value = '';
+			renderDecryptedPayload(
+				pending.blobTypeTagValue,
+				plaintextBytes
+			);
+
 			shared.setDecryptionCardVisible(false);
 			decrypted = true;
 		} catch (err) {
@@ -290,6 +421,8 @@
 			textField.addEventListener('input', syncCopyButtonState);
 			syncCopyButtonState();
 		}
+
+		shared.setPageScrubber(clearReceivedAttachment);
 
 		void tryToReceiveSecret();
 	}
