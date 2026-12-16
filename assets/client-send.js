@@ -758,18 +758,17 @@
 				shared.base64UrlEncode(keyBytes));
 
 			const note = shared.$('linkExpiryNote');
-			if (!note)
-				return;
+			if (note) {
+				const expiry = new Date(Date.now() + ttlHours * 3600 * 1000);
+				const time = expiry.toLocaleString(
+					document.documentElement.lang || undefined,
+					{ dateStyle: 'medium', timeStyle: 'short' });
 
-			const expiry = new Date(Date.now() + ttlHours * 3600 * 1000);
-			const time = expiry.toLocaleString(
-				document.documentElement.lang || undefined,
-				{ dateStyle: 'medium', timeStyle: 'short' });
-
-			note.textContent = shared
-				.i18n('ttl_expires_at')
-				.replace('{time}', time);
-			note.hidden = false;
+				note.textContent = shared
+					.i18n('ttl_expires_at')
+					.replace('{time}', time);
+				note.hidden = false;
+			}
 
 			try {
 				if (typeof navigator === 'undefined' ||
