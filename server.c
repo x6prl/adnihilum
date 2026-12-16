@@ -669,7 +669,7 @@ bool id_hex_to_bytes(const char *restrict in, uint8_t *restrict out)
 	return true;
 }
 
-static bool parse_content_length(const char *s, size_t *out)
+static bool parse_size_t(const char *s, size_t *out)
 {
 	size_t value = 0;
 
@@ -1135,9 +1135,8 @@ static enum MHD_Result ahc(void *cls, struct MHD_Connection *conn,
 						AHC_RETURN(MHD_NO);
 					}
 					size_t content_length = 0;
-					if (!parse_content_length(
-						    content_length_str,
-						    &content_length)) {
+					if (!parse_size_t(content_length_str,
+							  &content_length)) {
 						LOGD("%s invalid content header!\n",
 						     url_path_str);
 						AHC_RETURN(MHD_NO);
@@ -1244,9 +1243,38 @@ static enum MHD_Result ahc(void *cls, struct MHD_Connection *conn,
 						"Bad blob"));
 				}
 
+				// read TTL from query
+				monotonic_time_t blob_ttl_s = BLOB_TTL_S;
+				{
+					const char *ttl_str =
+						MHD_lookup_connection_value(
+							conn,
+							MHD_GET_ARGUMENT_KIND,
+							"ttl_h");
+					size_t query_ttl_value = 0;
+					parse_size_t(ttl_str, &query_ttl_value);
+					LOGD("ttl_h %zu", query_ttl_value);
+					switch (query_ttl_value) {
+					case 1:
+						blob_ttl_s =
+							60 * 60 * 1; // an hour
+						break;
+					case 8:
+						blob_ttl_s =
+							60 * 60 * 8; // 8 hours
+						break;
+					case 24:
+						blob_ttl_s =
+							60 * 60 * 24; // a day
+						break;
+					default:
+						break;
+					}
+				}
+
 				// commit
 				monotonic_time_t valid_until =
-					monotonic_now_s() + BLOB_TTL_S;
+					monotonic_now_s() + blob_ttl_s;
 				if (!storage_blob_publish(ctx->generated_id,
 							  valid_until)) {
 					AHC_RETURN(send_text(
