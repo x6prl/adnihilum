@@ -91,7 +91,6 @@ for raw_line in in_file.open(encoding="utf-8"):
             fail(lc, f"language '{lang}' is given twice for key '{entry}'")
         translation = html_escape_translation(line[4:], lc)
 
-        translation = line[4:]
         if languages.get(lang):
             languages[lang] += 1
         else:
