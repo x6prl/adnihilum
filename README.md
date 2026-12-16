@@ -33,6 +33,30 @@ Use it when you want:
 - Optional Tailscale-aware forwarding when compiled with `-DTAILSCALE=ON`.
 - QR code generation and share links in the form `https://host/#<id>/<key>` for easy transfer between devices.
 
+## Quick Comparison
+
+| Service | E2E encryption¹ | Other caveats |
+|---------|------------------|---------------|
+| **Ad Nihilum** | ✅ WebCrypto AES-256-GCM | Online client JS is served by the server as others do, but offers a mitigation via offline client) |
+| [Privnote](https://privnote.com/) | ⚠️ Claimed, closed source | Closed source; old third-party JS crypto lib; ad/analytics scripts; phishing clones |
+| [Bitwarden Send](https://bitwarden.com/products/send/) | ✅ AES-256 | Account required; file sends are paid-only; Send history kept server-side |
+| [PrivateBin](https://privatebin.net/) | ✅ AES-256-GCM | Heavy JS client; full pastebin platform |
+| [Password Pusher](https://passwordpusher.com/) | ❌ Server sees plaintext | Hosted instance ships analytics + Stripe cookies |
+| [OneTimeSecret](https://onetimesecret.com/) | ❌ Server sees plaintext | ~420 KB JS client; B2B/account pivot |
+| [Cryptgeon](https://github.com/cupcakearmy/cryptgeon) | ✅ XChaCha20-Poly1305 | Redis/Valkey mandatory |
+| [ots.fyi](https://ots.fyi/) ([Luzifer/ots](https://github.com/Luzifer/ots)) | ✅ AES-256 | ~375 KB Vue bundle to trust |
+| [Nextcloud Secrets](https://github.com/theCalcaholic/nextcloud-secrets) | ✅ Key in URL fragment | Requires a full Nextcloud instance |
+
+¹ Data is encrypted in the browser and server does not see data sent; the decryption key lives in the
+URL fragment (`#...`), which browsers never send to the server.
+
+OneTimeSecret and Password Pusher let their
+servers read every secret (and PWP additionally ships
+analytics scripts). Among the E2E crowd, Ad Nihilum's edge is
+zero dependencies, not many lines of auditable code in simpliest languages,
+AAD-bound IDs (the server can't substitute a blob), and
+an offline client — with no telemetry on the public instance.
+
 ## Screenshots
 
 <img src="screenshots/simple-mobile.png" alt="Simple mobile UI" width="260">
@@ -274,43 +298,6 @@ go run ./tools/adnihilum_bench.go \
 - `tools/build_android.sh` — Termux-friendly build wrapper that uses the system `clang` and links against `libmicrohttpd` from `$PREFIX`. Invoke it inside Termux after installing the listed dependencies.
 - `tools/build_tests.sh` — quick compiler shortcut for the linear-probing unit test. Produces `build/lp_test`.
 - `tools/minify.sh` — minifies `qrcode.js`, `client-shared.js`, `client-send.js`, `client-receive.js`, and `client.js` into their `.min.js` counterparts using `uglifyjs`. Install the tool globally (`npm install -g uglify-js`) before running the script.
-
-### Comparison to OneTimeSecret
-
-**1) Threat model & trust**
-
-* **OneTimeSecret (OTS):** Browser sends plaintext over TLS; server encrypts at rest and can decrypt again on view. You must trust the server/operator not to read/log.
-* **Ad Nihilum:** Browser generates a 32-byte random key `K`, does **AES-GCM** locally, and sends only `N || S || ct` to the server. The server never learns `K`; it can’t decrypt—**zero-knowledge** by default.
-
-**2) Key management & identifiers**
-
-* **OTS:** Single server key (derived from instance secret) encrypts everyone’s data. Exposure of that key compromises all stored secrets.
-* **Ad Nihilum:** Fresh, per-secret **random** `K` (256 bits). There’s no global key to steal.
-
-**3) Cipher & integrity binding**
-
-* **OTS:** Typically AES-256-CBC with separate MAC logic in backend libraries; integrity relies on server-side handling and metadata checks.
-* **Ad Nihilum:** **AES-GCM** with `aad="id="+ID`, so the ciphertext is **cryptographically bound to the exact ID**; any mismatch or swap (e.g., serving blob under a different path) fails authentication.
-
-**4) Link structure & leakage**
-
-* **OTS:** Share URL is a lookup token; the decryption key lives on the server, so the link alone lets the server (and anyone with server access) recover plaintext.
-* **Ad Nihilum:** Share URL is `…/#<ID>/<base64url(K)>`. The **key is in the URL fragment**, which browsers do **not** send to servers over HTTP(S). Even if the path leaks to logs or a preview bot hits it, the bot can’t decrypt without the fragment. However, the fragment can still be recorded locally by the browser itself, for example in history/session-restore data.
-
-**5) Storage semantics**
-
-* **OTS:** Encrypted at rest (often in Redis) with a TTL; decrypted and destroyed on first view (server decides).
-* **Ad Nihilum:** **RAM-only** blob store; evicted/expired or deleted immediately after first GET. No disks, no long-term traces, smaller forensic surface.
-
-**6) Code surface & auditability**
-
-* **OTS:** Mature Ruby stack, multiple components; harder for a single reader to audit end-to-end.
-* **Ad Nihilum:** Small enough to mentally model. Lower complexity -> fewer hiding spots.
-
-**7) Failure modes**
-
-* **OTS:** If server key is compromised or insiders misbehave, secrets are exposed.
-* **Ad Nihilum:** If the server is compromised, attacker can delete or serve stale blobs, but cannot decrypt past blobs without `K`.
 
 <a id="what-adnihilum-does-not-protect-against"></a>
 ### What Ad Nihilum does **not** protect against
