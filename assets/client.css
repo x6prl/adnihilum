@@ -304,6 +304,56 @@ textarea.receive-state-error {
     align-items: center;
 }
 
+.ttl-group {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 14px;
+    min-width: 0;
+}
+
+.ttl-segmented {
+    display: inline-flex;
+    align-items: stretch;
+    overflow: hidden;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: var(--paper-strong);
+}
+
+.ttl-opt {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    padding: 0 18px;
+    color: var(--ink-soft);
+    font-size: 0.65rem;
+    font-weight: 700;
+    letter-spacing: 0.015em;
+    cursor: pointer;
+    user-select: none;
+    transition: background-color 0.18s ease, color 0.18s ease;
+}
+
+.ttl-segmented .ttl-opt:not(:first-of-type) {
+    border-left: 1px solid var(--line);
+}
+
+.ttl-segmented .ttl-opt:hover {
+    color: var(--accent);
+}
+
+.ttl-segmented input:checked + .ttl-opt {
+    color: var(--accent);
+    background: #16233a;
+}
+
+.ttl-segmented input:focus-visible + .ttl-opt {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+}
+
 .primary-btn,
 .secondary-btn {
     display: inline-flex;
@@ -781,6 +831,15 @@ textarea.receive-state-error {
     .action-row {
         flex-direction: column;
         align-items: stretch;
+    }
+
+    .ttl-segmented {
+        flex: 1 1 auto;
+        min-width: 0;
+    }
+
+    .ttl-opt {
+        flex: 1 1 0;
     }
 
     .primary-btn,

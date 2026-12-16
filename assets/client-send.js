@@ -352,6 +352,9 @@
 			return;
 		if (shared.state.link)
 			shared.setLink(null, null, null);
+		const note = shared.$('linkExpiryNote');
+		if (note)
+			note.hidden = true;
 		resetPrimaryButton();
 	}
 
@@ -431,12 +434,14 @@
 	}
 
 	function setInputsDisabled(isDisabled) {
-		['btnGetLink', 'btnCopyLink', 'btnCopyLinkInline', 'btnCopyQrImage', 'optionalPassword', 'optionalAttachment', 'optionalImage']
-			.forEach((id) => {
-				const el = shared.$(id);
-				if (el)
-					el.disabled = isDisabled;
-			});
+		['btnGetLink', 'btnCopyLink', 'btnCopyLinkInline', 'btnCopyQrImage', 'optionalPassword', 'optionalAttachment', 'optionalImage'].forEach((id) => {
+			const el = shared.$(id);
+			if (el)
+				el.disabled = isDisabled;
+		});
+		document.querySelectorAll('input[name=ttl]').forEach(radio => {
+			radio.disabled = isDisabled;
+		});
 	}
 
 	function shouldAutoScrollComposer() {
@@ -718,8 +723,13 @@
 			 * UPLOAD
 			 */
 
+			const ttlChooser = document.querySelector('input[name=ttl]:checked');
+			const ttlChooserValueInt = ttlChooser ? parseInt(ttlChooser.value, 10) : 8;
+			const ttlHours = Number.isFinite(ttlChooserValueInt) && ttlChooserValueInt > 0 ? ttlChooserValueInt : 8;
+
 			const url = shared.normalizeOrigin(origin) + '/blob/' +
-				shared.bytesToHex(keyedIdBytes);
+				shared.bytesToHex(keyedIdBytes) +
+				(ttlHours ? '?ttl=' + encodeURIComponent(ttlHours) : '');
 			const res = await fetch(url, {
 				method: 'POST',
 				body: blob,
@@ -746,6 +756,20 @@
 			passwordInput.value = ''; // clearing password field
 			shared.setLink(origin, shared.base64UrlEncode(blobIdBytes),
 				shared.base64UrlEncode(keyBytes));
+
+			const note = shared.$('linkExpiryNote');
+			if (!note)
+				return;
+
+			const expiry = new Date(Date.now() + ttlHours * 3600 * 1000);
+			const time = expiry.toLocaleString(
+				document.documentElement.lang || undefined,
+				{ dateStyle: 'medium', timeStyle: 'short' });
+
+			note.textContent = shared
+				.i18n('ttl_expires_at')
+				.replace('{time}', time);
+			note.hidden = false;
 
 			try {
 				if (typeof navigator === 'undefined' ||

@@ -223,18 +223,18 @@ ar: أنشئ الرابط وأرسل عنوان URL الكامل إلى المس
 kk: Сілтемені жасап, толық URL мекенжайын алушыға жіберіңіз.
 
 @how_to_use_note
-en: The message can be opened once, then it disappears.
-ru: Сообщение можно открыть только единожды, после чего оно удаляется.
-de: Die Nachricht kann nur einmal geöffnet werden, danach verschwindet sie.
-zh: 消息只能打开一次，然后就会消失。
-uk: Повідомлення можна відкрити лише один раз, після чого воно видаляється.
-es: El mensaje se puede abrir una sola vez, luego desaparece.
-hi: संदेश को केवल एक बार खोला जा सकता है, उसके बाद वह गायब हो जाता है।
-bn: বার্তাটি কেবল একবার খোলা যেতে পারে, তারপর এটি মিলিয়ে যায়।
-pt: A mensagem pode ser aberta apenas uma vez, depois desaparece.
-ja: メッセージは一度だけ開くことができ、その後消滅します。
-ar: يمكن فتح الرسالة مرة واحدة فقط، ثم تختفي.
-kk: Хабарламаны тек бір рет ашуға болады, содан кейін ол жойылады.
+en: Links expire after one successful opening or at the selected time.
+ru: Ссылка перестаёт работать после первого открытия или окончания срока действия.
+de: Links verfallen nach dem ersten Öffnen oder nach Ablauf der Frist.
+zh: 链接首次打开后或到期后失效。
+uk: Посилання стає недійсним після першого відкриття або закінчення строку дії.
+es: Los enlaces caducan tras el primer acceso o al vencer el plazo.
+hi: लिंक पहली बार खुलने या चुनी गई अवधि समाप्त होने पर अमान्य हो जाता है।
+bn: লিংক প্রথমবার খোলার পর বা নির্ধারিত মেয়াদ শেষে অকার্যকর হয়।
+pt: Os links expiram após o primeiro acesso ou ao fim do prazo.
+ja: リンクは初回アクセス後、または有効期限が切れると無効になります。
+ar: تنتهي صلاحية الروابط بعد أول فتح أو عند انتهاء المدة المحددة.
+kk: Сілтеме алғаш ашылғаннан кейін немесе мерзімі аяқталғанда жарамсыз болады.
 
 @message_label
 en: Write your message in this field
@@ -1427,18 +1427,18 @@ ar: يبدو هذا الرابط تالفاً أو غير مكتمل.
 kk: Бұл сілтеме зақымдалған немесе толық емес сияқты.
 
 @secret_unavailable
-en: This secret is no longer available. It may have already been opened or expired.
-ru: Этот секрет больше недоступен. Возможно, его уже открыли или срок хранения истёк.
-de: Dieses Geheimnis ist nicht mehr verfügbar. Möglicherweise wurde es bereits geöffnet oder ist abgelaufen.
-zh: 此秘密不再可用。它可能已被打开或已过期。
-uk: Цей секрет більше недоступний. Можливо, його вже відкрили або термін зберігання минув.
-es: Este secreto ya no está disponible. Puede que ya haya sido abierto o haya caducado.
-hi: यह रहस्य अब उपलब्ध नहीं है। यह पहले ही खोला जा चुका होगा या समाप्त हो गया होगा।
-bn: এই গোপন বিষয়টি আর উপলব্ধ নয়। এটি ইতিমধ্যে খোলা হয়ে থাকতে পারে বা মেয়াদ শেষ হয়ে গেছে।
-pt: Este segredo não está mais disponível. Pode já ter sido aberto ou expirado.
-ja: この秘密はもう利用できません。すでに開かれたか、期限が切れた可能性があります。
-ar: هذا السر لم يعد متاحاً. ربما تم فتحه بالفعل أو انتهت صلاحيته.
-kk: Бұл құпия енді қолжетімсіз. Ол бұрыннан ашылған немесе мерзімі өтіп кеткен болуы мүмкін.
+en: This link is no longer available. Single-use links stop working after their first successful opening or when their selected expiration time (1, 8 or 24 hours) is reached. If you haven't opened this link yourself, someone else may have already used it.
+ru: Ссылка больше не действует. Одноразовые ссылки перестают работать после первого успешного открытия или по истечении выбранного срока (1, 8 или 24 часа). Если вы ещё не открывали её, возможно, ссылкой уже воспользовался кто-то другой.
+de: Dieser Link ist nicht mehr gültig. Einmalige Links funktionieren nicht mehr nach dem ersten erfolgreichen Öffnen oder nach Ablauf der gewählten Frist (1, 8 oder 24 Stunden). Wenn Sie ihn nicht selbst geöffnet haben, hat ihn möglicherweise schon jemand anderes verwendet.
+zh: 此链接已不再有效。一次性链接在首次成功打开或所选有效期（1、8 或 24 小时）届满后即会失效。如果您本人尚未打开过，可能已被他人使用。
+uk: Це посилання більше не діє. Одноразові посилання припиняють працювати після першого успішного відкриття або після закінчення вибраного строку (1, 8 або 24 години). Якщо ви ще не відкривали його, ним, можливо, уже скористався хтось інший.
+es: Este enlace ya no está disponible. Los enlaces de un solo uso dejan de funcionar tras su primera apertura correcta o cuando vence el tiempo de expiración elegido (1, 8 o 24 horas). Si tú no lo has abierto, puede que otra persona ya lo haya usado.
+hi: यह लिंक अब मान्य नहीं है। एकल-उपयोग लिंक पहली सफल खोलने या चुनी गई समय-सीमा (1, 8 या 24 घंटे) पूरी होने के बाद काम करना बंद कर देते हैं। यदि आपने इसे स्वयं नहीं खोला है, तो हो सकता है किसी और ने पहले ही इसका उपयोग कर लिया हो।
+bn: এই লিঙ্কটি আর উপলভ্য নেই। একবার-ব্যবহারের লিঙ্ক প্রথমবার সফলভাবে খোলার পর বা নির্বাচিত মেয়াদ (১, ৮ বা ২৪ ঘণ্টা) শেষ হলে অকার্যকর হয়ে যায়। আপনি নিজে এটি না খুলে থাকলে, হয়তো অন্য কেউ ইতিমধ্যে এটি ব্যবহার করেছে।
+pt: Este link não está mais disponível. Links de uso único param de funcionar após a primeira abertura bem-sucedida ou quando o tempo de expiração escolhido (1, 8 ou 24 horas) é atingido. Se você não o abriu, pode ser que outra pessoa já o tenha usado.
+ja: このリンクはもう利用できません。使い切りリンクは、初回の正常な開封または選択した有効期限（1、8または24時間）の到達により無効になります。ご自身で開いていない場合、すでに他の人が使用した可能性があります。
+ar: لم يعد هذا الرابط صالحاً. تتوقف الروابط ذات الاستخدام الواحد عن العمل بعد فتحها بنجاح للمرة الأولى أو عند بلوغ مدة الصلاحية المختارة (ساعة أو 8 أو 24 ساعة). إذا لم تكن أنت من فتح الرابط، فقد يكون شخص آخر قد استخدمه من قبل.
+kk: Бұл сілтеме енді жарамсыз. Бір рет қолданылатын сілтемелер табысты алғашқы ашылғаннан кейін немесе таңдалған мерзім (1, 8 немесе 24 сағат) аяқталғаннан кейін істемей қалады. Сіз оны өзіңіз ашпаған болсаңыз, оны басқа біреу пайдаланған болуы мүмкін.
 
 @secret_damaged
 en: This secret could not be opened. The link may be damaged.
@@ -1677,3 +1677,73 @@ pt: Preparando anexo…
 ja: 添付ファイルを準備しています…
 ar: جارٍ تجهيز المرفق…
 kk: Тіркеме дайындалуда…
+
+@ttl_label
+en: Expires after
+ru: Срок действия
+de: Gültig für
+zh: 有效期
+uk: Термін дії
+es: Caduca en
+hi: समय-सीमा
+bn: মেয়াদ
+pt: Expira em
+ja: 有効期間
+ar: تنتهي بعد
+kk: Мерзімі
+
+@ttl_expires_at
+en: Expires: {time}
+ru: Истекает: {time}
+de: Läuft ab: {time}
+zh: 到期时间：{time}
+uk: Спливає: {time}
+es: Caduca: {time}
+hi: समाप्ति समय: {time}
+bn: মেয়াদ শেষ: {time}
+pt: Expira: {time}
+ja: 有効期限：{time}
+ar: تنتهي الصلاحية: {time}
+kk: Мерзімі аяқталады: {time}
+
+@ttl_1h
+en: 1 hour
+ru: 1 час
+de: 1 Stunde
+zh: 1 小时
+uk: 1 година
+es: 1 hora
+hi: 1 घंटा
+bn: ১ ঘণ্টা
+pt: 1 hora
+ja: 1時間
+ar: ساعة واحدة
+kk: 1 сағат
+
+@ttl_8h
+en: 8 hours
+ru: 8 часов
+de: 8 Stunden
+zh: 8 小时
+uk: 8 годин
+es: 8 horas
+hi: 8 घंटे
+bn: ৮ ঘণ্টা
+pt: 8 horas
+ja: 8時間
+ar: 8 ساعات
+kk: 8 сағат
+
+@ttl_24h
+en: 24 hours
+ru: 24 часа
+de: 24 Stunden
+zh: 24 小时
+uk: 24 години
+es: 24 horas
+hi: 24 घंटे
+bn: ২৪ ঘণ্টা
+pt: 24 horas
+ja: 24時間
+ar: 24 ساعة
+kk: 24 сағат

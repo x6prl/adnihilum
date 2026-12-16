@@ -17,7 +17,7 @@
 </head>
 
 <body class="page page-send"
-    data-i18n='{"action_needed":"@action_needed@","too_large":"@too_large@","very_close_limit":"@very_close_limit@","approaching_limit":"@approaching_limit@","create_link_error":"@create_link_error@","invalid_service_url":"@invalid_service_url@","origin_credentials":"@origin_credentials@","origin_path":"@origin_path@","origin_https":"@origin_https@","generated_invalid":"@generated_invalid@","clipboard_image_unavailable":"@clipboard_image_unavailable@","clipboard_text_unavailable":"@clipboard_text_unavailable@","service_unreachable":"@service_unreachable@","server_refused":"@server_refused@","server_busy":"@server_busy@","rate_limited":"@rate_limited@","server_failed":"@server_failed@","create_secret_failed":"@create_secret_failed@","creating_link":"@creating_link@","nothing_to_send":"@nothing_to_send@","enter_secret":"@enter_secret@","secret_too_large":"@secret_too_large@","shorten_secret":"@shorten_secret@","link_copied":"@link_copied@","link_ready":"@link_ready@","link_created":"@link_created@","broken_link":"@broken_link@","secret_unavailable":"@secret_unavailable@","secret_damaged":"@secret_damaged@","secret_prepare_failed":"@secret_prepare_failed@","open_secret_failed":"@open_secret_failed@","open_full_link":"@open_full_link@","no_pending_secret":"@no_pending_secret@","wrong_password":"@wrong_password@","copied":"@copied@","copy_failed":"@copy_failed@","preparing_attachment":"@preparing_attachment@","attachment_ready":"@attachment_ready@","attachment_too_large":"@attachment_too_large@","attachment_processing_failed":"@attachment_processing_failed@"}'>
+    data-i18n='{"action_needed":"@action_needed@","too_large":"@too_large@","very_close_limit":"@very_close_limit@","approaching_limit":"@approaching_limit@","create_link_error":"@create_link_error@","invalid_service_url":"@invalid_service_url@","origin_credentials":"@origin_credentials@","origin_path":"@origin_path@","origin_https":"@origin_https@","generated_invalid":"@generated_invalid@","clipboard_image_unavailable":"@clipboard_image_unavailable@","clipboard_text_unavailable":"@clipboard_text_unavailable@","service_unreachable":"@service_unreachable@","server_refused":"@server_refused@","server_busy":"@server_busy@","rate_limited":"@rate_limited@","server_failed":"@server_failed@","create_secret_failed":"@create_secret_failed@","creating_link":"@creating_link@","nothing_to_send":"@nothing_to_send@","enter_secret":"@enter_secret@","secret_too_large":"@secret_too_large@","shorten_secret":"@shorten_secret@","link_copied":"@link_copied@","link_ready":"@link_ready@","link_created":"@link_created@","broken_link":"@broken_link@","secret_unavailable":"@secret_unavailable@","secret_damaged":"@secret_damaged@","secret_prepare_failed":"@secret_prepare_failed@","open_secret_failed":"@open_secret_failed@","open_full_link":"@open_full_link@","no_pending_secret":"@no_pending_secret@","wrong_password":"@wrong_password@","copied":"@copied@","copy_failed":"@copy_failed@","preparing_attachment":"@preparing_attachment@","attachment_ready":"@attachment_ready@","attachment_too_large":"@attachment_too_large@","attachment_processing_failed":"@attachment_processing_failed@","ttl_expires_at":"@ttl_expires_at@"}'>
     <div class="page-shell">
         <header class="topbar">
             <a class="brand" href="/">
@@ -92,11 +92,40 @@
                     <button class="secondary-btn" id="btnCopyQrImage" type="button" hidden>@copy_qr_image@</button>
                 </div>
 
+                <div class="ttl-group" role="radiogroup" aria-labelledby="ttlLabel">
+                    <span class="attachment-label" id="ttlLabel">@ttl_label@</span>
+                    <div class="ttl-segmented">
+                        <input class="visually-hidden" type="radio" name="ttl" id="ttl1" value="1"
+                            aria-label="@ttl_1h@">
+                        <label class="ttl-opt" for="ttl1">
+                            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                                <path d="M12 8v5l3 2"></path>
+                                <circle cx="12" cy="12" r="8"></circle>
+                            </svg>@ttl_1h@</label>
+                        <input class="visually-hidden" type="radio" name="ttl" id="ttl8" value="8" checked
+                            aria-label="@ttl_8h@">
+                        <label class="ttl-opt" for="ttl8">
+                            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                                <path d="M12 8v5l3 2"></path>
+                                <circle cx="12" cy="12" r="8"></circle>
+                            </svg>@ttl_8h@</label>
+                        <input class="visually-hidden" type="radio" name="ttl" id="ttl24" value="24"
+                            aria-label="@ttl_24h@">
+                        <label class="ttl-opt" for="ttl24">
+                            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                                <path d="M12 8v5l3 2"></path>
+                                <circle cx="12" cy="12" r="8"></circle>
+                            </svg>@ttl_24h@</label>
+                    </div>
+                </div>
+
                 <div class="generated-output" id="generatedWrap" hidden>
                     <label for="generatedUrl">@share_link@</label>
                     <input id="generatedUrl" type="text" readonly autocomplete="off" spellcheck="false">
                     <button class="secondary-btn" id="btnCopyLinkInline" type="button">@copy_link@</button>
                 </div>
+
+                <p class="field-note link-expiry-note" id="linkExpiryNote" role="status" hidden></p>
 
                 <div class="qr-output" id="qrWrap" hidden>
                     <div class="qr-card">

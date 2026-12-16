@@ -75,6 +75,20 @@
                     <button class="secondary-btn" id="btnCopyLink" type="button" hidden>@copy_link@</button>
                 </div>
 
+                <div class="ttl-group" role="radiogroup" aria-label="@ttl_label@">
+                    <div class="ttl-segmented">
+                        <input class="visually-hidden" type="radio" name="ttl" id="ttl1" value="1"
+                            aria-label="@ttl_1h@">
+                        <label class="ttl-opt" for="ttl1">@ttl_1h@</label>
+                        <input class="visually-hidden" type="radio" name="ttl" id="ttl8" value="8" checked
+                            aria-label="@ttl_8h@">
+                        <label class="ttl-opt" for="ttl8">@ttl_8h@</label>
+                        <input class="visually-hidden" type="radio" name="ttl" id="ttl24" value="24"
+                            aria-label="@ttl_24h@">
+                        <label class="ttl-opt" for="ttl24">@ttl_24h@</label>
+                    </div>
+                </div>
+
                 <div class="generated-output" id="generatedWrap" hidden>
                     <input id="generatedUrl" type="text" readonly autocomplete="off" spellcheck="false">
                 </div>

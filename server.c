@@ -1250,7 +1250,7 @@ static enum MHD_Result ahc(void *cls, struct MHD_Connection *conn,
 						MHD_lookup_connection_value(
 							conn,
 							MHD_GET_ARGUMENT_KIND,
-							"ttl_h");
+							"ttl");
 					size_t query_ttl_value = 0;
 					parse_size_t(ttl_str, &query_ttl_value);
 					LOGD("ttl_h %zu", query_ttl_value);

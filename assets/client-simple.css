@@ -160,6 +160,67 @@ textarea.textarea-locked {
     width: 16rem;
 }
 
+.ttl-group {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 14px;
+    min-width: 0;
+}
+
+.ttl-clock {
+    flex: none;
+    width: 20px;
+    height: 20px;
+    color: var(--muted);
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.ttl-segmented {
+    display: inline-flex;
+    align-items: stretch;
+    overflow: hidden;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    background: var(--panel);
+}
+
+.ttl-segmented .ttl-opt {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    padding: 0 14px;
+    color: var(--muted);
+    font-size: 0.9rem;
+    font-weight: 700;
+    white-space: nowrap;
+    cursor: pointer;
+    user-select: none;
+}
+
+.ttl-segmented .ttl-opt:not(:first-of-type) {
+    border-left: 1px solid var(--line);
+}
+
+.ttl-segmented .ttl-opt:hover {
+    color: var(--accent);
+}
+
+.ttl-segmented input:checked + .ttl-opt {
+    color: var(--accent);
+    background: #1c2c47;
+}
+
+.ttl-segmented input:focus-visible + .ttl-opt {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+}
+
 .primary-btn,
 .secondary-btn {
     min-height: 48px;
@@ -395,6 +456,15 @@ textarea.textarea-locked {
     .share-row,
     .actions {
         display: grid;
+    }
+
+    .ttl-segmented {
+        flex: 1 1 auto;
+        min-width: 0;
+    }
+
+    .ttl-segmented .ttl-opt {
+        flex: 1 1 0;
     }
 
     .primary-btn,
